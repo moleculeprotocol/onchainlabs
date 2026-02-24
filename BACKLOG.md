@@ -12,7 +12,6 @@
 - Module state semantics: hook-based sentinels have been removed from core flows in favor of explicit install-state and caller-policy configuration.
 - Execution complexity: multiple `execute` overloads increase cognitive load; may need to rethink this.
 - IAccountExecute's `executeUserOp` is not implemented (not required by ERC-4337); ivenstigate fully if needed (doesn't seem to be) and consider adding for tooling compatibility and centralised execution policy.
-- Missing module lifecycle operations: uninstalling modules is not implemented due to time constraits.
 - Missing execution mode: `BATCH_CALL` in `executeFromExecutor` is not implemented due to time constraits
 - Missing account functions: `invalidateNonce()` is not implemented.
 - Root validator behavior: decide whether `changeRootValidator` or uninstalling the root validator should be allowed; consider hardcoding to reduce gas.
