@@ -1,0 +1,24 @@
+# Consolidated Backlog and Notes
+
+- This is not a production codebase; security hardening, static analysis, and other production controls have not been applied.
+- No role-based access control (RBAC) is implemented.
+- Test coverage is not sufficient for confidence; several functions lack unit tests and there are no invariant/fuzz tests.
+- No taint analysis has been conducted.
+- The EntryPoint address is hardcoded; verify the correct address per deployment network.
+- Router upgradeability: the current beacon pattern upgrades all labs at once; we need to decide if the router should be upgradeable and whether that model is acceptable.
+- Module Registry upgradeability: the module registry should likely be upgradeable.
+- Module Registry constraints: enforce selector uniqueness for fallback modules globally or per module type. The current signature-to-struct mapping is not optimal UX; prefer requiring module registration with a contract address to avoid signature collisions.
+- Module registry semantics: current design is an attestation registry (not strictly a module registry); communicate with Product and reassess if this fits the target architecture.
+- Module state semantics: hook-based sentinels have been removed from core flows in favor of explicit install-state and caller-policy configuration.
+- Execution complexity: multiple `execute` overloads increase cognitive load; may need to rethink this.
+- IAccountExecute's `executeUserOp` is not implemented (not required by ERC-4337); ivenstigate fully if needed (doesn't seem to be) and consider adding for tooling compatibility and centralised execution policy.
+- Missing module lifecycle operations: uninstalling modules is not implemented due to time constraits.
+- Missing execution mode: `BATCH_CALL` in `executeFromExecutor` is not implemented due to time constraits
+- Missing account functions: `invalidateNonce()` is not implemented.
+- Root validator behavior: decide whether `changeRootValidator` or uninstalling the root validator should be allowed; consider hardcoding to reduce gas.
+- Factory should only support upgradeable OCLs; current dual-mode exists only for gas/feature comparison.
+- Deployment scripts: only target Sepolia; use a single key for all contracts; script helpers should be split into their own file; scripts lack tests.
+- Define all required EOAs, responsibilities and security profiles for deployment (e.g., `beaconOwner` upgrades all labs via `OnChainLabBeacon.upgradeTo`).
+- Consider a new ERC based on the BeaconRouter pattern to support minimal proxies.
+- Reduce architectural complexity where possible.
+- Decide whether function grouping should be by section or by related behavior.

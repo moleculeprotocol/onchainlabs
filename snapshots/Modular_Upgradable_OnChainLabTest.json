@@ -1,0 +1,11 @@
+{
+  "Upgradable_AccountCreation": "268064",
+  "Upgradable_AccountCreationAndInit": "268111",
+  "Upgradable_AccountInitialization": "139",
+  "Upgradable_DirectExecute": "61834",
+  "Upgradable_OwnerCall": "4019",
+  "Upgradable_RootValidatorCall": "3728",
+  "Upgradable_RouterOwnerCall": "4019",
+  "Upgradable_StateCall": "5656",
+  "Upgradable_UserOpExecution": "120138"
+}

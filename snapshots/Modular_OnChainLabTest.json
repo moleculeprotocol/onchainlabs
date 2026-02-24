@@ -1,0 +1,10 @@
+{
+  "Standard_AccountCreation": "80114",
+  "Standard_AccountCreationAndInit": "262804",
+  "Standard_AccountInitialization": "182828",
+  "Standard_DirectExecute": "60640",
+  "Standard_OwnerCall": "2849",
+  "Standard_RootValidatorCall": "2546",
+  "Standard_StateCall": "4466",
+  "Standard_UserOpExecution": "116489"
+}

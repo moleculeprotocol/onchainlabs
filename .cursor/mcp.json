@@ -1,0 +1,50 @@
+{
+    "mcpServers": {
+      "privy-docs": {
+        "url": "https://docs.privy.io/mcp"
+      },
+      "context7": {
+        "url": "https://mcp.context7.com/mcp"
+      },
+      "playwright": {
+        "command": "npx @playwright/mcp@latest",
+        "env": {}
+      },
+      "brave-search": {
+        "command": "docker",
+        "args": [
+          "run",
+          "-i",
+          "--rm",
+          "-e",
+          "BRAVE_API_KEY",
+          "mcp/brave-search"
+        ],
+        "env": {
+          "BRAVE_API_KEY": "<Replace with your Brave API key>"
+        }
+      },
+      "sequential-thinking": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-sequential-thinking"
+        ]
+      },
+        "memory": {
+          "command": "npx",
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-memory"
+          ]
+        },
+        "awslabs.cdk-mcp-server": {
+          "command": "uvx awslabs.cdk-mcp-server@latest",
+          "env": {
+            "FASTMCP_LOG_LEVEL": "ERROR"
+          },
+          "disabled": false,
+          "autoApprove": []
+        }
+      }
+  }

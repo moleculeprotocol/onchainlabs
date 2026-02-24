@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.33;
+
+import {CallType, ExecType, ExecModeSelector, ValidationType} from "./Types.sol";
+
+// --- ERC7579 calltypes ---
+// Default CallType
+CallType constant CALLTYPE_SINGLE = CallType.wrap(0x00);
+// Batched CallType
+CallType constant CALLTYPE_BATCH = CallType.wrap(0x01);
+CallType constant CALLTYPE_STATIC = CallType.wrap(0xFE);
+// @dev Implementing delegatecall is OPTIONAL!
+// implement delegatecall with extreme care.
+CallType constant CALLTYPE_DELEGATECALL = CallType.wrap(0xFF);
+
+// --- ERC7579 exectypes ---
+// @dev default behavior is to revert on failure
+// To allow very simple accounts to use mode encoding, the default behavior is to revert on failure
+// Since this is value 0x00, no additional encoding is required for simple accounts
+ExecType constant EXECTYPE_DEFAULT = ExecType.wrap(0x00);
+// @dev account may elect to change execution behavior. For example "try exec" / "allow fail"
+ExecType constant EXECTYPE_TRY = ExecType.wrap(0x01);
+
+// --- ERC7579 mode selector ---
+ExecModeSelector constant EXEC_MODE_DEFAULT = ExecModeSelector.wrap(bytes4(0x00000000));
+
+// --- Validation types ---
+ValidationType constant VALIDATION_TYPE_ROOT = ValidationType.wrap(0x00);
+ValidationType constant VALIDATION_TYPE_VALIDATOR = ValidationType.wrap(0x01);
+ValidationType constant VALIDATION_TYPE_PERMISSION = ValidationType.wrap(0x02);
+
+// --- storage slots ---
+// bytes32(uint256(keccak256('onchainlab.v1.validation')) - 1)
+bytes32 constant VALIDATION_MANAGER_STORAGE_SLOT = 0x4ebba8fb5478254e141d0418ec317833c5f64aba39a643ed1f17ffab847e7353;
+// bytes32(uint256(keccak256('onchainlab.v1.executor')) - 1)
+bytes32 constant EXECUTOR_MANAGER_STORAGE_SLOT = 0xf79816b10defba0ebcc3235f90a1ccbff5791950838aabecc9d69c7a9c4174d8;
+// bytes32(uint256(keccak256('onchainlab.v1.selector')) - 1)
+bytes32 constant SELECTOR_MANAGER_STORAGE_SLOT = 0x43f7d121375fa1f945293d1b1a003926121933b265a580882d1058093d43c0b6;
+
+// ERC4337 constants
+uint256 constant SIG_VALIDATION_FAILED_UINT = 1;
+uint256 constant SIG_VALIDATION_SUCCESS_UINT = 0;
+// ValidationData constant SIG_VALIDATION_FAILED = ValidationData.wrap(SIG_VALIDATION_FAILED_UINT);
+
+// ERC-1271 constants
+bytes4 constant ERC1271_MAGICVALUE = 0x1626ba7e;
+bytes4 constant ERC1271_INVALID = 0xffffffff;
+
+// ---7579 module type ids---
+uint256 constant MODULE_TYPE_VALIDATOR = 1;
+uint256 constant MODULE_TYPE_EXECUTOR = 2;
+uint256 constant MODULE_TYPE_FALLBACK = 3;
+uint256 constant MODULE_TYPE_POLICY = 5;
+uint256 constant MODULE_TYPE_SIGNER = 6;

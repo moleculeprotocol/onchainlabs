@@ -1,0 +1,34 @@
+# ------------------------------------------------------------------------------
+# Deployment configuration for Modular OnChainLab (upgradeable).
+# This file is read and updated by the Foundry Config-based deployment script.
+#
+# Notes:
+# - Set chain sections by name (e.g., [sepolia]) or by numeric chain ID.
+# - `erc6551_registry` MUST be provided and MUST already be deployed.
+# - Any address set to 0x000... will be deployed by the script (where allowed).
+# ------------------------------------------------------------------------------
+
+[sepolia]
+# Optional convenience field used by Config for forked scripts.
+endpoint_url = "${SEPOLIA_RPC}"
+
+[sepolia.address]
+# Required external dependencies.
+entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"
+molecule_registry_attestor = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+beacon_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+
+# Required existing registry (MUST be deployed).
+erc6551_registry = "0x000000006551c19487814612e58FE06813775758"
+
+# Optional deployments (set to 0x0 to deploy).
+erc7484_registry = "0x0000000000000000000000000000000000000000"
+lab_nft = "0x0000000000000000000000000000000000000000"
+root_validator = "0x0000000000000000000000000000000000000000"
+
+# These are written by the script after a successful deployment.
+factory = "0x0000000000000000000000000000000000000000"
+implementation = "0x0000000000000000000000000000000000000000"
+router = "0x0000000000000000000000000000000000000000"
+beacon = "0x0000000000000000000000000000000000000000"
+deployer = "0x0000000000000000000000000000000000000000"
