@@ -1628,4 +1628,99 @@ contract OnChainLabTestBase is Test {
         // Attempt to install after expiry.
         _installFallbackExpectFail(accountProxy, CALLTYPE_SINGLE); // Expect the UserOperation to fail.
     }
+
+    // ============================================================================
+    // UNINSTALL MODULE TESTS
+    // ============================================================================
+
+    /// @notice Tests that uninstallModule is restricted to EntryPoint.
+    function test_RevertWhen_UninstallModuleCalledByNonEntryPoint() public {
+        initializeRootValidator();
+
+        vm.expectRevert(Modular_OnChainLab.InvalidCaller.selector);
+        vm.prank(user1);
+        Modular_OnChainLab(payable(accountProxy)).uninstallModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes(""));
+    }
+
+    /// @notice Tests that uninstallModule reverts for unsupported module types.
+    function test_RevertWhen_UninstallModuleInvalidType() public {
+        initializeRootValidator();
+
+        vm.expectRevert(Modular_OnChainLab.InvalidModuleType.selector);
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).uninstallModule(type(uint256).max, address(mockExecutor), bytes(""));
+    }
+
+    /// @notice Tests executor uninstall path clears installed flag and calls module onUninstall.
+    function test_UninstallModuleExecutor_ClearsInstallState() public {
+        initializeRootValidator();
+        _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR);
+        _installExecutor(accountProxy);
+
+        assertTrue(
+            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+                MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes("")
+            )
+        );
+        assertEq(mockExecutor.data(address(accountProxy)), abi.encodePacked("executorData"));
+
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+            MODULE_TYPE_EXECUTOR, address(mockExecutor), abi.encodePacked("executorDeinitData")
+        );
+
+        ExecutorManager.ExecutorConfig memory config =
+            Modular_OnChainLab(payable(accountProxy)).executorConfig(mockExecutor);
+        assertFalse(config.installed, "Executor should no longer be installed");
+        assertEq(mockExecutor.data(address(accountProxy)), bytes(""), "Executor module data should be cleared");
+        assertFalse(
+            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+                MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes("")
+            ),
+            "isModuleInstalled should return false after uninstall"
+        );
+    }
+
+    /// @notice Tests fallback uninstall clears selector configuration.
+    function test_UninstallModuleFallback_ClearsSelectorConfig() public {
+        initializeRootValidator();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+        _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
+
+        bytes memory selectorContext = abi.encodePacked(MockFallback.fallbackFunction.selector);
+        assertTrue(
+            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+                MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
+            )
+        );
+
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+            MODULE_TYPE_FALLBACK,
+            address(mockFallback),
+            abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
+        );
+
+        SelectorManager.SelectorConfig memory config =
+            Modular_OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
+        assertEq(config.module, address(0), "Fallback selector target should be cleared");
+        assertEq(CallType.unwrap(config.callType), bytes1(0x00), "Fallback selector callType should reset to zero");
+        assertFalse(
+            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+                MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
+            ),
+            "isModuleInstalled should return false after fallback uninstall"
+        );
+    }
+
+    /// @notice Tests fallback uninstall reverts when deInitData is shorter than a selector.
+    function test_RevertWhen_UninstallFallbackDeInitDataTooShort() public {
+        initializeRootValidator();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+        _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
+
+        vm.expectRevert();
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).uninstallModule(MODULE_TYPE_FALLBACK, address(mockFallback), hex"12");
+    }
 }

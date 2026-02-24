@@ -19,6 +19,7 @@ forge-std = "1.12.0"
 erc721a = "4.3.0"
 solady = "0.1.26"
 eth-infinitism-account-abstraction = "0.9.0"
+excessively-safe-call = { version = "0.0.1-rc.1", git = "https://github.com/nomad-xyz/ExcessivelySafeCall.git", rev = "5982c8ea02b84988220de7343e43ebb801069d08" }
 
 [soldeer]
 # whether soldeer manages remappings

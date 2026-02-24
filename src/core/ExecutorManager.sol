@@ -54,4 +54,9 @@ abstract contract ExecutorManager {
         }
         config = es.executorConfig[executor];
     }
+
+    function _clearExecutorData(IExecutor executor) internal {
+        ExecutorConfig storage config = _executorConfig(executor);
+        config.installed = false;
+    }
 }

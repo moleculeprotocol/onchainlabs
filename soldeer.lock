@@ -20,6 +20,12 @@ checksum = "2c10595b73d49df58e02a9413931652e62a6ecf9b9e11f2177392d55783c5a3b"
 integrity = "a1e9e10b53563327b0bd696c4030e53d194008cd5ce6e2a3ae2388032cc83666"
 
 [[dependencies]]
+name = "excessively-safe-call"
+version = "0.0.1-rc.1"
+git = "https://github.com/nomad-xyz/ExcessivelySafeCall.git"
+rev = "5982c8ea02b84988220de7343e43ebb801069d08"
+
+[[dependencies]]
 name = "forge-std"
 version = "1.12.0"
 url = "https://soldeer-revisions.s3.amazonaws.com/forge-std/1_12_0_28-11-2025_13:04:44_forge-std-1.12.zip"

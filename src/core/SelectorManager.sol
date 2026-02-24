@@ -75,4 +75,10 @@ abstract contract SelectorManager {
             ss.slot := slot
         }
     }
+
+    function _clearSelectorData(bytes4 selector) internal {
+        SelectorConfig storage ss = _selectorConfig(selector);
+        ss.module = address(0);
+        ss.callType = CallType.wrap(bytes1(0x00));
+    }
 }

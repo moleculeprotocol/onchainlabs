@@ -26,6 +26,7 @@ import {IExecutor} from "src/interfaces/IERC7579Modules.sol";
 import {ValidationManager} from "src/core/ValidationManager.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
 import {ValidatorLib} from "src/utils/ValidationTypeLib.sol";
+import {ModuleLib} from "src/utils/ModuleLib.sol";
 import {
     ValidationType,
     ValidationId,
@@ -436,7 +437,7 @@ contract Modular_OnChainLab is
         emit IERC7579Account.ModuleInstalled(moduleType, module);
     }
 
-    /// @notice Uninstalls a module (not implemented).
+    /// @notice Uninstalls a module
     /// @param moduleType Module type id.
     /// @param module Module address to uninstall.
     /// @param deInitData Module-specific deinitialization data.
@@ -446,7 +447,24 @@ contract Modular_OnChainLab is
         override
         onlyEntryPoint
     {
-        // TODO: Implement this
+        if (moduleType == MODULE_TYPE_EXECUTOR) {
+            _clearExecutorData(IExecutor(module));
+        } else if (moduleType == MODULE_TYPE_FALLBACK) {
+            bytes4 selector = bytes4(deInitData[0:4]);
+            address target;
+            _clearSelectorData(selector);
+            if (target == address(0)) {
+                return;
+            }
+            if (target != module) {
+                revert InvalidSelector();
+            }
+            deInitData = deInitData[4:];
+        } else {
+            revert InvalidModuleType();
+        }
+        ModuleLib.uninstallModule(module, deInitData);
+        emit ModuleUninstalled(moduleType, module);
     }
 
     /// @notice Executes via an installed executor module.
