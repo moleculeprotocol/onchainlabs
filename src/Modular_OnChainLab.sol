@@ -429,7 +429,7 @@ contract Modular_OnChainLab is
             // Enforce registry approval before installation (defense-in-depth).
             registry.check(module, MODULE_TYPE_FALLBACK);
             InstallFallbackData memory data = abi.decode(initData, (InstallFallbackData));
-            _installSelector(data.selector, module, data.callType, data.callerPolicy, data.selectorData);
+            _installSelector(data.selector, module, data.callType, data.callerPolicy, data.selectorData, data.overwrite);
         } else {
             revert InvalidModuleType();
         }
@@ -447,23 +447,29 @@ contract Modular_OnChainLab is
         override
         onlyEntryPoint
     {
+        bool shouldCallOnUninstall = true;
         if (moduleType == MODULE_TYPE_EXECUTOR) {
             _clearExecutorData(IExecutor(module));
         } else if (moduleType == MODULE_TYPE_FALLBACK) {
-            bytes4 selector = bytes4(deInitData[0:4]);
-            address target;
-            _clearSelectorData(selector);
-            if (target == address(0)) {
-                return;
+            if (deInitData.length < 4) {
+                revert InvalidModuleInitData();
             }
-            if (target != module) {
+            bytes4 selector = bytes4(deInitData[0:4]);
+            (address target, CallType callType) = _clearSelectorData(selector);
+            if (target == address(0) || target != module) {
                 revert InvalidSelector();
             }
             deInitData = deInitData[4:];
+            if (callType != CALLTYPE_SINGLE) {
+                shouldCallOnUninstall = false;
+            }
         } else {
             revert InvalidModuleType();
         }
-        ModuleLib.uninstallModule(module, deInitData);
+        // Call module's onUninstall function
+        if (shouldCallOnUninstall) {
+            ModuleLib.uninstallModule(module, deInitData);
+        }
         emit ModuleUninstalled(moduleType, module);
     }
 

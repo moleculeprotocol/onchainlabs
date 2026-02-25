@@ -15,5 +15,6 @@ struct InstallFallbackData {
     bytes4 selector;
     CallType callType;
     CallerPolicy callerPolicy;
+    bool overwrite;
     bytes selectorData;
 }

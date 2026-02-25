@@ -40,6 +40,7 @@ contract OnChainLabTestBase is Test {
     MockCallContract public mockCallContract;
     MockExecutor public mockExecutor;
     MockFallback public mockFallback;
+    MockFallback public mockFallback2;
     address public accountProxy; //<-- this is the OnChainLab address
 
     // Optional infrastructure for upgradable pattern (only initialized if needed)
@@ -78,6 +79,7 @@ contract OnChainLabTestBase is Test {
         mockCallContract = new MockCallContract();
         mockExecutor = new MockExecutor();
         mockFallback = new MockFallback();
+        mockFallback2 = new MockFallback();
 
         vm.stopPrank();
     }
@@ -259,6 +261,28 @@ contract OnChainLabTestBase is Test {
 
         assertTrue(foundUserOpEvent, "UserOperationEvent not found"); // Ensure the event exists.
         assertTrue(!opSuccess, "UserOperation should fail"); // Ensure the UserOp failed.
+    }
+
+    /// @notice Assert that the account emitted a module lifecycle event with expected payload.
+    function _assertModuleLifecycleEvent(bytes32 eventSig, uint256 expectedModuleType, address expectedModule) internal {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bool found;
+
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter != accountProxy || logs[i].topics.length == 0) {
+                continue;
+            }
+            if (logs[i].topics[0] != eventSig) {
+                continue;
+            }
+            (uint256 moduleType, address module) = abi.decode(logs[i].data, (uint256, address));
+            assertEq(moduleType, expectedModuleType, "Unexpected module type in event");
+            assertEq(module, expectedModule, "Unexpected module address in event");
+            found = true;
+            break;
+        }
+
+        assertTrue(found, "Expected module lifecycle event not found");
     }
 
     function test_ImplementationRootValidatorIsSetToSentinelValue() public {
@@ -1265,14 +1289,19 @@ contract OnChainLabTestBase is Test {
     /// @dev This is a convenience wrapper that installs the fallback selector using CALLTYPE_SINGLE.
     /// @param account The account address to install the fallback module on.
     function _installFallback(address account) internal {
-        _installFallbackWithCallType(account, CALLTYPE_SINGLE); // Use CALLTYPE_SINGLE for the default fallback behavior.
+        _installFallbackWithCallType(account, address(mockFallback), CALLTYPE_SINGLE, false);
+    }
+
+    /// @notice Convenience wrapper to install the default fallback module with default overwrite policy.
+    function _installFallbackWithCallType(address account, CallType callType) internal {
+        _installFallbackWithCallType(account, address(mockFallback), callType, false);
     }
 
     /// @notice Helper function to install a fallback module via UserOperation with a specific call type.
     /// @dev Encodes typed fallback payload and executes the installModule flow.
     /// @param account The account address to install the fallback module on.
     /// @param callType The CallType to encode in selectorData (CALLTYPE_SINGLE or CALLTYPE_DELEGATECALL).
-    function _installFallbackWithCallType(address account, CallType callType) internal {
+    function _installFallbackWithCallType(address account, address module, CallType callType, bool overwrite) internal {
         uint256 newNonce = entryPoint.getNonce(payable(accountProxy), 0); // Fetch the current nonce for a valid UserOperation.
 
         bytes memory initData = abi.encode(
@@ -1280,6 +1309,7 @@ contract OnChainLabTestBase is Test {
                 selector: MockFallback.fallbackFunction.selector,
                 callType: callType,
                 callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: overwrite,
                 selectorData: abi.encodePacked("fallbackData")
             })
         );
@@ -1287,7 +1317,7 @@ contract OnChainLabTestBase is Test {
         bytes memory installModuleCallData = abi.encodeWithSelector( // Encode the installModule call for fallback installation.
             bytes4(keccak256("installModule(uint256,address,bytes)")), // Resolve the installModule selector.
             MODULE_TYPE_FALLBACK, // Specify the fallback module type.
-            address(mockFallback), // Install the MockFallback module.
+            module, // Install the fallback module.
             initData // Provide encoded initialization data.
         );
 
@@ -1314,6 +1344,12 @@ contract OnChainLabTestBase is Test {
     /// @notice Helper that attempts fallback installation and expects UserOp failure.
     /// @dev Used to assert install-time registry enforcement for fallback modules.
     function _installFallbackExpectFail(address account, CallType callType) internal {
+        _installFallbackExpectFail(account, address(mockFallback), callType, false);
+    }
+
+    /// @notice Helper that attempts fallback installation and expects UserOp failure.
+    /// @dev Used to assert install-time registry enforcement and selector conflict policy.
+    function _installFallbackExpectFail(address account, address module, CallType callType, bool overwrite) internal {
         // Read the current nonce for the account.
         uint256 newNonce = entryPoint.getNonce(payable(accountProxy), 0); // Fetch nonce for a valid UserOp.
 
@@ -1322,6 +1358,7 @@ contract OnChainLabTestBase is Test {
                 selector: MockFallback.fallbackFunction.selector,
                 callType: callType,
                 callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: overwrite,
                 selectorData: abi.encodePacked("fallbackData")
             })
         );
@@ -1330,7 +1367,7 @@ contract OnChainLabTestBase is Test {
         bytes memory installModuleCallData = abi.encodeWithSelector( // Build the installModule call.
             bytes4(keccak256("installModule(uint256,address,bytes)")), // Resolve selector for installModule.
             MODULE_TYPE_FALLBACK, // Specify fallback module type.
-            address(mockFallback), // Use the mock fallback module.
+            module, // Use the fallback module under test.
             initData // Provide fallback init data.
         );
 
@@ -1449,6 +1486,158 @@ contract OnChainLabTestBase is Test {
         entryPoint.handleOps(ops, payable(deployer)); // Execute the delegatecall UserOperation bundle.
         _assertUserOpSucceeded(userOpHash); // Validate that the delegatecall UserOperation succeeded.
         vm.stopPrank(); // End the user1 prank.
+    }
+
+    /// @notice Tests selector conflict behavior when overwrite is disabled.
+    function test_FallbackInstallRevertsOnSelectorConflictWhenOverwriteFalse() public {
+        initializeRootValidator();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+        _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
+
+        bytes memory firstInitData = abi.encode(
+            InstallFallbackData({
+                selector: MockFallback.fallbackFunction.selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: false,
+                selectorData: abi.encodePacked("fallbackData")
+            })
+        );
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
+
+        bytes memory conflictInitData = abi.encode(
+            InstallFallbackData({
+                selector: MockFallback.fallbackFunction.selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: false,
+                selectorData: abi.encodePacked("fallbackData")
+            })
+        );
+        vm.expectRevert(SelectorManager.SelectorAlreadyAssigned.selector);
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).installModule(
+            MODULE_TYPE_FALLBACK, address(mockFallback2), conflictInitData
+        );
+    }
+
+    /// @notice Tests selector replacement behavior when overwrite is enabled.
+    function test_FallbackInstallOverwritesSelectorWhenOverwriteTrue() public {
+        initializeRootValidator();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+        _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
+
+        bytes4 selector = MockFallback.fallbackFunction.selector;
+        bytes memory firstInitData = abi.encode(
+            InstallFallbackData({
+                selector: selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: false,
+                selectorData: abi.encodePacked("fallbackData")
+            })
+        );
+        vm.recordLogs();
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
+        _assertModuleLifecycleEvent(keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback));
+
+        bytes memory overwriteInitData = abi.encode(
+            InstallFallbackData({
+                selector: selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: true,
+                selectorData: abi.encodePacked("fallbackData")
+            })
+        );
+        vm.recordLogs();
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).installModule(
+            MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData
+        );
+        _assertModuleLifecycleEvent(
+            keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback2)
+        );
+
+        SelectorManager.SelectorConfig memory config = Modular_OnChainLab(payable(accountProxy)).selectorConfig(selector);
+        assertEq(config.module, address(mockFallback2), "Overwrite should replace selector target");
+
+        bytes memory selectorContext = abi.encodePacked(selector);
+        bool oldInstalled = Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+            MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
+        );
+        bool newInstalled = Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+            MODULE_TYPE_FALLBACK, address(mockFallback2), selectorContext
+        );
+        assertFalse(oldInstalled, "Old fallback module should not be installed after overwrite");
+        assertTrue(newInstalled, "New fallback module should be installed after overwrite");
+    }
+
+    /// @notice Tests overwrite path still enforces registry attestation.
+    function test_FallbackInstallOverwriteRevertsWhenReplacementNotAttested() public {
+        initializeRootValidator();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+
+        bytes4 selector = MockFallback.fallbackFunction.selector;
+        bytes memory firstInitData = abi.encode(
+            InstallFallbackData({
+                selector: selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: false,
+                selectorData: abi.encodePacked("fallbackData")
+            })
+        );
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
+
+        bytes memory overwriteInitData = abi.encode(
+            InstallFallbackData({
+                selector: selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: true,
+                selectorData: abi.encodePacked("fallbackData")
+            })
+        );
+        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector);
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).installModule(
+            MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData
+        );
+    }
+
+    /// @notice Tests module lifecycle events are emitted for fallback install and uninstall.
+    function test_FallbackInstallAndUninstallEmitLifecycleEvents() public {
+        initializeRootValidator();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+        bytes4 selector = MockFallback.fallbackFunction.selector;
+
+        bytes memory initData = abi.encode(
+            InstallFallbackData({
+                selector: selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: false,
+                selectorData: abi.encodePacked("fallbackData")
+            })
+        );
+
+        vm.recordLogs();
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), initData);
+        _assertModuleLifecycleEvent(keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback));
+
+        vm.recordLogs();
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+            MODULE_TYPE_FALLBACK, address(mockFallback), abi.encodePacked(selector, abi.encodePacked("fallbackDeinitData"))
+        );
+        _assertModuleLifecycleEvent(
+            keccak256("ModuleUninstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback)
+        );
     }
 
     /// @notice Ensures malformed fallback context does not revert installation checks.
@@ -1693,6 +1882,73 @@ contract OnChainLabTestBase is Test {
                 MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
             )
         );
+        assertEq(mockFallback.data(address(accountProxy)), abi.encodePacked("fallbackData"));
+
+        vm.recordLogs();
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+            MODULE_TYPE_FALLBACK,
+            address(mockFallback),
+            abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
+        );
+        _assertModuleLifecycleEvent(
+            keccak256("ModuleUninstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback)
+        );
+
+        SelectorManager.SelectorConfig memory config =
+            Modular_OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
+        assertEq(config.module, address(0), "Fallback selector target should be cleared");
+        assertEq(CallType.unwrap(config.callType), bytes1(0x00), "Fallback selector callType should reset to zero");
+        assertEq(mockFallback.data(address(accountProxy)), bytes(""), "Single-call fallback uninstall should call onUninstall");
+        assertFalse(
+            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+                MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
+            ),
+            "isModuleInstalled should return false after fallback uninstall"
+        );
+    }
+
+    /// @notice Tests fallback uninstall reverts when selector is not installed.
+    function test_RevertWhen_UninstallFallbackUnknownSelector() public {
+        initializeRootValidator();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+
+        vm.expectRevert(Modular_OnChainLab.InvalidSelector.selector);
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+            MODULE_TYPE_FALLBACK, address(mockFallback), abi.encodePacked(bytes4(keccak256("doesNotExist()")), bytes(""))
+        );
+    }
+
+    /// @notice Tests fallback uninstall reverts when selector is owned by a different module.
+    function test_RevertWhen_UninstallFallbackWrongModule() public {
+        initializeRootValidator();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+        _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
+        _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
+
+        vm.expectRevert(Modular_OnChainLab.InvalidSelector.selector);
+        vm.prank(address(entryPoint));
+        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+            MODULE_TYPE_FALLBACK,
+            address(mockFallback2),
+            abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
+        );
+    }
+
+    /// @notice Tests delegatecall fallback uninstall skips module callback while clearing selector config.
+    function test_UninstallFallbackDelegatecallSkipsOnUninstallCallback() public {
+        initializeRootValidator();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+        _installFallbackWithCallType(accountProxy, CALLTYPE_DELEGATECALL);
+
+        vm.prank(accountProxy);
+        mockFallback.onInstall(abi.encodePacked("sentinelDelegatecallState"));
+        assertEq(
+            mockFallback.data(address(accountProxy)),
+            abi.encodePacked("sentinelDelegatecallState"),
+            "Sentinel module state should be present before uninstall"
+        );
 
         vm.prank(address(entryPoint));
         Modular_OnChainLab(payable(accountProxy)).uninstallModule(
@@ -1705,11 +1961,10 @@ contract OnChainLabTestBase is Test {
             Modular_OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
         assertEq(config.module, address(0), "Fallback selector target should be cleared");
         assertEq(CallType.unwrap(config.callType), bytes1(0x00), "Fallback selector callType should reset to zero");
-        assertFalse(
-            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
-                MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
-            ),
-            "isModuleInstalled should return false after fallback uninstall"
+        assertEq(
+            mockFallback.data(address(accountProxy)),
+            abi.encodePacked("sentinelDelegatecallState"),
+            "Delegatecall fallback uninstall should skip onUninstall callback"
         );
     }
 

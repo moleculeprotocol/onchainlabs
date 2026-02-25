@@ -27,6 +27,7 @@ abstract contract SelectorManager {
 
     error InvalidCallType();
     error InvalidCallerPolicy();
+    error SelectorAlreadyAssigned();
 
     // ============================================================================
     // EXTERNAL FUNCTIONS
@@ -45,13 +46,17 @@ abstract contract SelectorManager {
         address module,
         CallType callType,
         CallerPolicy callerPolicy,
-        bytes memory selectorData
+        bytes memory selectorData,
+        bool overwrite
     ) internal {
         if (callerPolicy != CallerPolicy.ENTRYPOINT_ONLY) {
             revert InvalidCallerPolicy();
         }
         // Get the selector config storage object for the given selector
         SelectorConfig storage ss = _selectorStorage().selectorConfig[selector];
+        if (!overwrite && ss.module != address(0)) {
+            revert SelectorAlreadyAssigned();
+        }
         if (callType == CALLTYPE_SINGLE) {
             IModule(module).onInstall(selectorData);
         } else if (callType != CALLTYPE_DELEGATECALL) {
@@ -76,8 +81,10 @@ abstract contract SelectorManager {
         }
     }
 
-    function _clearSelectorData(bytes4 selector) internal {
+    function _clearSelectorData(bytes4 selector) internal returns (address target, CallType callType) {
         SelectorConfig storage ss = _selectorConfig(selector);
+        target = ss.module;
+        callType = ss.callType;
         ss.module = address(0);
         ss.callType = CallType.wrap(bytes1(0x00));
     }
