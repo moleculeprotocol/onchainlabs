@@ -55,7 +55,7 @@ import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
 import {ERC7484RegistryAdapter} from "src/ERC7484Registry/ERC7484RegistryAdapter.sol";
 import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 
-/// @title Modular OnChainLab
+/// @title OnChainLab
 /// @notice ERC-6551/4337/7579 compatible account with modular execution and validation.
 /// @dev Uses ERC-7739 for signature verification with an ECDSA fallback.
 contract OnChainLab is
@@ -574,7 +574,7 @@ contract OnChainLab is
     /// @notice Returns the account implementation ID string
     /// @dev Used to uniquely identify the version/type of account implementation
     function accountId() external view override returns (string memory accountImplementationId) {
-        return "modular.onchainlab.v0.0.1";
+        return "onchainlab.v0.0.1";
     }
 
     /// @notice ERC-165 interface support detection.

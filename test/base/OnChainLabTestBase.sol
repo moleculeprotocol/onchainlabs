@@ -32,7 +32,7 @@ import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
 
 contract OnChainLabTestBase is Test {
-    OnChainLab public modularOnChainLabImplementation;
+    OnChainLab public onChainLabImplementation;
     ERC6551Registry public erc6551Registry;
     IERC7484Registry public erc7484registry;
     LabNFT public labNft;
@@ -167,7 +167,7 @@ contract OnChainLabTestBase is Test {
         );
         onChainLabBeacon = OnChainLabBeacon(onChainLabFactory.BEACON());
         onChainLabRouter = OnChainLabRouter(payable(onChainLabFactory.ROUTER()));
-        modularOnChainLabImplementation = OnChainLab(payable(onChainLabFactory.IMPLEMENTATION()));
+        onChainLabImplementation = OnChainLab(payable(onChainLabFactory.IMPLEMENTATION()));
     }
 
     /// @notice Helper to create a PackedUserOperation struct
@@ -288,7 +288,7 @@ contract OnChainLabTestBase is Test {
 
     function test_ImplementationRootValidatorIsSetToSentinelValue() public {
         assertEq(
-            ValidationId.unwrap(modularOnChainLabImplementation.rootValidator()),
+            ValidationId.unwrap(onChainLabImplementation.rootValidator()),
             bytes21(abi.encodePacked(hex"deadbeef"))
         );
     }
@@ -661,7 +661,7 @@ contract OnChainLabTestBase is Test {
         // Therefore it is the bundler that calls the entrypoint contract to execute the user operation.
         vm.startPrank(bundler);
 
-        // The EntryPoint will call the execute function on the modularOnChainLab contract.
+        // The EntryPoint will call the execute function on the OnChainLab contract.
         // The execute function will call the flipSwitch function on the mockCallContract contract.
         bytes memory callData = abi.encodeWithSelector(
             bytes4(keccak256("execute(address,uint256,bytes)")), // We must compute the execute selector because there are two execute functions, the 6551 and the ERC4337 execute selector (3 params)
@@ -764,7 +764,7 @@ contract OnChainLabTestBase is Test {
         // Therefore it is the bundler that calls the entrypoint contract to execute the user operation.
         vm.startPrank(bundler);
 
-        // The EntryPoint will call the execute function on the modularOnChainLab contract.
+        // The EntryPoint will call the execute function on the OnChainLab contract.
         // The execute function will call the flipSwitch function on the mockCallContract contract.
         bytes memory callData = abi.encodeWithSelector(
             bytes4(keccak256("execute(address,uint256,bytes)")), // We must compute the execute selector because there are two execute functions, the 6551 and the ERC4337 execute selector (3 params)
@@ -926,7 +926,7 @@ contract OnChainLabTestBase is Test {
     ///      Only proxy instances should be able to initialize, preventing misuse of the implementation.
     function test_ImplementationCannotBeInitialized() public {
         // Verify the implementation has the sentinel value set
-        ValidationId implRootValidator = modularOnChainLabImplementation.rootValidator();
+        ValidationId implRootValidator = onChainLabImplementation.rootValidator();
         assertEq(
             ValidationId.unwrap(implRootValidator),
             bytes21(abi.encodePacked(hex"deadbeef")),
@@ -938,13 +938,13 @@ contract OnChainLabTestBase is Test {
         address[] memory attestors = new address[](1);
         attestors[0] = moleculeRegistryAttestor;
         uint8 threshold = 1;
-        bytes memory validatorData = abi.encodePacked(address(modularOnChainLabImplementation));
+        bytes memory validatorData = abi.encodePacked(address(onChainLabImplementation));
         vm.expectRevert(OnChainLab.AlreadyInitialized.selector);
         vm.prank(address(onChainLabFactory));
-        modularOnChainLabImplementation.initialize(address(erc7484registry), attestors, threshold, validatorData);
+        onChainLabImplementation.initialize(address(erc7484registry), attestors, threshold, validatorData);
 
         // Verify the sentinel value is still set (not changed)
-        ValidationId implRootValidatorAfter = modularOnChainLabImplementation.rootValidator();
+        ValidationId implRootValidatorAfter = onChainLabImplementation.rootValidator();
         assertEq(
             ValidationId.unwrap(implRootValidatorAfter),
             bytes21(abi.encodePacked(hex"deadbeef")),

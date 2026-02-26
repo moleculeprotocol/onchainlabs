@@ -1,4 +1,4 @@
-# Modular OnChainLab (PoC)
+# OnChainLab (PoC)
 
 A Foundry-based proof-of-concept for a modular, NFT-bound account abstraction architecture that combines:
 

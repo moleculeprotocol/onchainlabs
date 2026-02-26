@@ -118,7 +118,7 @@ contract OnChainLabTest is OnChainLabTestBase {
         address currentImplementation = UpgradeableBeacon(address(onChainLabBeacon)).implementation();
         assertEq(
             currentImplementation,
-            address(modularOnChainLabImplementation),
+            address(onChainLabImplementation),
             "Beacon should still point to original implementation after failed upgrade attempt"
         );
     }
@@ -128,9 +128,7 @@ contract OnChainLabTest is OnChainLabTestBase {
         address beaconImpl = UpgradeableBeacon(address(onChainLabBeacon)).implementation();
         assertEq(routerImpl, beaconImpl, "Router should return beacon's implementation");
         assertEq(
-            routerImpl,
-            address(modularOnChainLabImplementation),
-            "Router should return original implementation initially"
+            routerImpl, address(onChainLabImplementation), "Router should return original implementation initially"
         );
 
         vm.startPrank(deployer);
@@ -186,7 +184,7 @@ contract OnChainLabTest is OnChainLabTestBase {
         address routerImpl = onChainLabRouter.implementation();
         address beaconImpl = UpgradeableBeacon(address(onChainLabBeacon)).implementation();
         assertEq(routerImpl, beaconImpl, "Router implementation should match beacon implementation");
-        assertEq(routerImpl, address(modularOnChainLabImplementation), "Router should return original implementation");
+        assertEq(routerImpl, address(onChainLabImplementation), "Router should return original implementation");
 
         vm.startPrank(deployer);
         IEntryPoint entryPointInterface = IEntryPoint(address(entryPoint));
