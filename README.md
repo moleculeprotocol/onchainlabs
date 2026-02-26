@@ -35,14 +35,14 @@ Key design goals:
 ## Architecture
 
 High-level components:
-- **Account implementation** (`Modular_OnChainLab`) manages execution, validation, and module installation.
+- **Account implementation** (`OnChainLab`) manages execution, validation, and module installation.
 - **Factory** deploys the account implementation, beacon, and router and initializes accounts.
 - **Registry** supports ERC-6551 account creation and ERC-7484 module attestations.
 - **Modules** provide validation/execution/fallback capabilities.
 
 ## Core Contracts and Modules
 
-- `src/Modular_OnChainLab.sol`  
+- `src/OnChainLab.sol`  
   Main account implementation supporting ERC-6551/4337/7579 and modular execution.
 - `src/core/ValidationManager.sol`  
   Root validator configuration and `validateUserOp` pipeline.
@@ -140,7 +140,7 @@ forge build
 
 ```shell
 forge test
-forge test --match-contract Modular_OnChainLabTest
+forge test --match-contract OnChainLabTest
 forge test -vvv
 ```
 

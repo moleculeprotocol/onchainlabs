@@ -58,7 +58,7 @@ import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 /// @title Modular OnChainLab
 /// @notice ERC-6551/4337/7579 compatible account with modular execution and validation.
 /// @dev Uses ERC-7739 for signature verification with an ECDSA fallback.
-contract Modular_OnChainLab is
+contract OnChainLab is
 
     ERC4337Account, // Base: provides AbstractSigner
     EIP712, // Independent: needed by ERC7739

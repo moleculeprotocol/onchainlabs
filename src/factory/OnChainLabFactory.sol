@@ -5,7 +5,7 @@ pragma solidity ^0.8.33;
 import {IERC6551Registry} from "src/interfaces/IERC6551Registry.sol";
 import {OnChainLabBeacon} from "src/core/OnChainLabBeacon.sol";
 import {OnChainLabRouter} from "src/core/OnChainLabRouter.sol";
-import {Modular_OnChainLab} from "src/Modular_OnChainLab.sol";
+import {OnChainLab} from "src/OnChainLab.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {ValidationId} from "src/types/Types.sol";
 
@@ -78,7 +78,7 @@ contract OnChainLabFactory {
         LAB_NFT_CONTRACT = _labNftContract;
 
         // Deploy the implementation from the factory so FACTORY == address(this).
-        Modular_OnChainLab impl = new Modular_OnChainLab(IEntryPoint(_entryPoint), _rootValidator);
+        OnChainLab impl = new OnChainLab(IEntryPoint(_entryPoint), _rootValidator);
         IMPLEMENTATION = address(impl);
         if (IMPLEMENTATION.code.length == 0) revert ImplementationNotDeployed();
 
@@ -140,7 +140,7 @@ contract OnChainLabFactory {
     ///      Public access is intentional; the implementation enforces the factory gate.
     // aderyn-fp-next-line(unprotected-initializer)
     function initializeAccount(address account) external {
-        Modular_OnChainLab accountContract = Modular_OnChainLab(payable(account));
+        OnChainLab accountContract = OnChainLab(payable(account));
         _initializeAccount(accountContract);
     }
 
@@ -158,10 +158,10 @@ contract OnChainLabFactory {
         // During the deployment of the minimal proxy, the router address is embedded in the bytecode.
         address account = ERC6551_REGISTRY.createAccount(ROUTER, salt, block.chainid, tokenContract, tokenId);
 
-        // Cast the account as our Modular_OnChainLab so we can check if it's already initialized.
+        // Cast the account as our OnChainLab so we can check if it's already initialized.
         // This makes the factory idempotent - multiple calls with same params return same address
         // and don't fail if the account is already initialized.
-        Modular_OnChainLab accountContract = Modular_OnChainLab(payable(account));
+        OnChainLab accountContract = OnChainLab(payable(account));
 
         _initializeAccount(accountContract);
 
@@ -170,7 +170,7 @@ contract OnChainLabFactory {
 
     /// @notice Internal initializer with idempotency and safety checks.
     /// @dev All initialization flows should go through this function to ensure consistent behavior.
-    function _initializeAccount(Modular_OnChainLab accountContract) internal {
+    function _initializeAccount(OnChainLab accountContract) internal {
         // Use encodePacked for the account address so exactly 20 bytes are produced.
         // RootValidator.onInstall() reads the first 20 bytes as the account address.
         bytes memory validatorData = abi.encodePacked(address(accountContract));
@@ -201,7 +201,7 @@ contract OnChainLabFactory {
             }
             catch (bytes memory reason) {
                 // Check if the revert was due to AlreadyInitialized error
-                bytes4 alreadyInitializedSelector = Modular_OnChainLab.AlreadyInitialized.selector;
+                bytes4 alreadyInitializedSelector = OnChainLab.AlreadyInitialized.selector;
                 // forge-lint: disable-next-line(unsafe-typecast)
                 bytes4 errorSelector = bytes4(reason);
 

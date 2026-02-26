@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.33;
 
-import {Modular_OnChainLab} from "src/Modular_OnChainLab.sol";
+import {OnChainLab} from "src/OnChainLab.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
 
 /// @title MockUpgradedOnChainLab
 /// @notice A mock upgraded implementation for testing beacon upgrade functionality
-/// @dev This contract extends Modular_OnChainLab and adds a new function to verify upgrades work correctly
+/// @dev This contract extends OnChainLab and adds a new function to verify upgrades work correctly
 ///      The key requirement is that storage layout must be compatible (same variables in same slots)
-contract MockUpgradedOnChainLab is Modular_OnChainLab {
+contract MockUpgradedOnChainLab is OnChainLab {
     /// @notice A new function added in the upgrade to verify the upgrade worked
     /// @dev This function doesn't exist in the original implementation
     /// @return A version string indicating this is the upgraded version
@@ -22,11 +22,11 @@ contract MockUpgradedOnChainLab is Modular_OnChainLab {
     ///      Solidity storage layout appends new variables at the end
     uint256 public upgradeVersion;
 
-    /// @notice Constructor that matches the original Modular_OnChainLab constructor
+    /// @notice Constructor that matches the original OnChainLab constructor
     /// @dev Must match the original constructor signature exactly for upgrade compatibility
     /// @param _entrypoint The EntryPoint contract address
     /// @param rootValidator The root validator address
-    constructor(IEntryPoint _entrypoint, address rootValidator) Modular_OnChainLab(_entrypoint, rootValidator) {}
+    constructor(IEntryPoint _entrypoint, address rootValidator) OnChainLab(_entrypoint, rootValidator) {}
 
     /// @notice Override execute to add upgrade verification
     /// @dev This demonstrates that upgraded logic can be used while maintaining compatibility
@@ -35,7 +35,7 @@ contract MockUpgradedOnChainLab is Modular_OnChainLab {
     function execute(address to, uint256 value, bytes calldata data, uint8 operation)
         external
         payable
-        override(Modular_OnChainLab)
+        override(OnChainLab)
         onlyEntryPointOrOwner
         returns (bytes memory result)
     {

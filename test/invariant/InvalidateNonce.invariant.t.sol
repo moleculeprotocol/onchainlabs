@@ -3,17 +3,17 @@ pragma solidity ^0.8.33;
 
 import {Vm} from "forge-std-1.12.0/src/Vm.sol";
 import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
-import {Modular_OnChainLab} from "src/Modular_OnChainLab.sol";
+import {OnChainLab} from "src/OnChainLab.sol";
 
 contract InvalidateNonceHandler {
     Vm internal constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
-    Modular_OnChainLab public immutable account;
+    OnChainLab public immutable account;
     address public immutable owner;
     uint32 public ghostCurrentNonce;
     uint32 public ghostValidNonceFrom;
 
-    constructor(Modular_OnChainLab _account, address _owner) {
+    constructor(OnChainLab _account, address _owner) {
         account = _account;
         owner = _owner;
         ghostCurrentNonce = _account.currentNonce();
@@ -38,12 +38,12 @@ contract InvalidateNonceInvariantTest is OnChainLabTestBase {
     function setUp() public override {
         super.setUp();
         initializeRootValidator();
-        handler = new InvalidateNonceHandler(Modular_OnChainLab(payable(accountProxy)), user1);
+        handler = new InvalidateNonceHandler(OnChainLab(payable(accountProxy)), user1);
         targetContract(address(handler));
     }
 
     function invariant_CurrentAndValidNonceMonotonic() external view {
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
         assertGe(account.currentNonce(), 1, "Current nonce should never move below initialized value");
         assertGe(account.validNonceFrom(), 0, "Valid nonce floor should never underflow");
         assertGe(account.currentNonce(), account.validNonceFrom(), "Current nonce should stay >= valid nonce floor");
@@ -52,7 +52,7 @@ contract InvalidateNonceInvariantTest is OnChainLabTestBase {
     }
 
     function invariant_CurrentNonceAtLeastValidFrom() external view {
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
         assertGe(account.currentNonce(), account.validNonceFrom(), "Current nonce should always be >= valid nonce floor");
     }
 }

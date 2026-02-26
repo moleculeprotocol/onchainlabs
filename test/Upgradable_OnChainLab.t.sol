@@ -12,14 +12,14 @@ import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
 import {OnChainLabRouter} from "src/core/OnChainLabRouter.sol";
 import {OnChainLabBeacon} from "src/core/OnChainLabBeacon.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
-import {Modular_OnChainLab} from "src/Modular_OnChainLab.sol";
+import {OnChainLab} from "src/OnChainLab.sol";
 import {MockUpgradedOnChainLab} from "./mock/MockUpgradedOnChainLab.sol";
 import {MockCallContract} from "./mock/MockCallContract.sol";
 import {UpgradeableBeacon} from "@openzeppelin-contracts-5.5.0/proxy/beacon/UpgradeableBeacon.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 
-contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
+contract Upgradable_OnChainLabTest is OnChainLabTestBase {
     function setUp() public override {
         // Call parent setUp to initialize common infrastructure
         super.setUp();
@@ -53,7 +53,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
         );
         onChainLabBeacon = OnChainLabBeacon(onChainLabFactory.BEACON());
         onChainLabRouter = OnChainLabRouter(payable(onChainLabFactory.ROUTER()));
-        modularOnChainLabImplementation = Modular_OnChainLab(payable(onChainLabFactory.IMPLEMENTATION()));
+        modularOnChainLabImplementation = OnChainLab(payable(onChainLabFactory.IMPLEMENTATION()));
     }
 
     /// @notice Test that the wrapped proxy pattern works correctly
@@ -66,7 +66,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
         bytes32 salt = bytes32(0);
         accountProxy = _createAccount(salt, 0);
 
-        address onChainLabOwner = Modular_OnChainLab(payable(accountProxy)).owner();
+        address onChainLabOwner = OnChainLab(payable(accountProxy)).owner();
         assertEq(onChainLabOwner, user1, "OnChainLab owner should be user1");
     }
 
@@ -83,7 +83,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
         // Verify the NFT was minted to the target address.
         assertEq(labNft.ownerOf(tokenId), user1, "NFT owner should be user1 after mint+create");
         // Verify the account ownership tracks the NFT owner.
-        assertEq(Modular_OnChainLab(payable(account)).owner(), user1, "Account owner should be user1");
+        assertEq(OnChainLab(payable(account)).owner(), user1, "Account owner should be user1");
         // Verify the account was initialized as part of creation.
         assertTrue(rootValidator.isInitialized(account), "Account should be initialized");
     }
@@ -139,9 +139,9 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
 
         // Step 2: Verify all accounts use the original implementation
         // We can verify this by checking that the original implementation's functions work
-        assertEq(Modular_OnChainLab(payable(account1)).owner(), user1);
-        assertEq(Modular_OnChainLab(payable(account2)).owner(), user1);
-        assertEq(Modular_OnChainLab(payable(account3)).owner(), user1);
+        assertEq(OnChainLab(payable(account1)).owner(), user1);
+        assertEq(OnChainLab(payable(account2)).owner(), user1);
+        assertEq(OnChainLab(payable(account3)).owner(), user1);
 
         // Step 3: Deploy the upgraded implementation
         vm.startPrank(deployer);
@@ -168,8 +168,8 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
 
         // Step 6: Verify that existing functionality still works (backward compatibility)
         // The upgraded implementation should maintain all original functionality
-        assertEq(Modular_OnChainLab(payable(account1)).owner(), user1, "Ownership should be preserved after upgrade");
-        assertEq(Modular_OnChainLab(payable(account1)).state(), 0, "State should be preserved after upgrade");
+        assertEq(OnChainLab(payable(account1)).owner(), user1, "Ownership should be preserved after upgrade");
+        assertEq(OnChainLab(payable(account1)).state(), 0, "State should be preserved after upgrade");
 
         // Step 7: Verify new functionality works
         // Execute a function to trigger the upgraded execute() which increments upgradeVersion
@@ -184,7 +184,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
         assertEq(initialUpgradeVersion, 0, "Upgrade version should start at 0 (uninitialized)");
 
         bytes memory data = abi.encodeWithSelector(MockCallContract.flipSwitch.selector);
-        Modular_OnChainLab(payable(account1)).execute(address(mockCallContract), 1 wei, data, 0);
+        OnChainLab(payable(account1)).execute(address(mockCallContract), 1 wei, data, 0);
         vm.stopPrank();
 
         // Check that upgradeVersion was incremented (new functionality)
@@ -295,7 +295,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
 
         // Verify the account is still functional
         assertEq(
-            Modular_OnChainLab(payable(account1)).owner(),
+            OnChainLab(payable(account1)).owner(),
             user1,
             "Account should still be functional after multiple createAccount calls"
         );
@@ -387,7 +387,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
     // Gas Comparison Tests - Upgradable Pattern
     // ============================================
     // These tests measure gas costs for the upgradable beacon proxy pattern.
-    // They mirror the tests in Modular_OnChainLab.t.sol to enable direct comparison.
+    // They mirror the tests in OnChainLab.t.sol to enable direct comparison.
     // The upgradable pattern adds overhead due to:
     // 1. Factory contract calls (additional external call)
     // 2. Router delegatecall overhead (extra indirection layer)
@@ -422,7 +422,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
         assertTrue(rootValidator.isInitialized(account), "Account should be initialized");
 
         // Log gas usage for comparison (visible in forge test output with -vv)
-        // Compare with Standard_AccountCreation from Modular_OnChainLab.t.sol
+        // Compare with Standard_AccountCreation from OnChainLab.t.sol
     }
 
     /// @notice Measures gas cost for account initialization in the upgradable pattern
@@ -491,7 +491,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
 
         bytes32 salt = bytes32(0);
         address account = _createAccount(salt, 0);
-        Modular_OnChainLab accountContract = Modular_OnChainLab(payable(account));
+        OnChainLab accountContract = OnChainLab(payable(account));
 
         // Measure gas for owner() call (goes through router -> beacon -> implementation)
         vm.startSnapshotGas("Upgradable_OwnerCall");
@@ -524,7 +524,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
 
         bytes32 salt = bytes32(0);
         address account = _createAccount(salt, 0);
-        Modular_OnChainLab accountContract = Modular_OnChainLab(payable(account));
+        OnChainLab accountContract = OnChainLab(payable(account));
 
         // Fund account for execution
         vm.deal(account, 1 ether);
@@ -618,7 +618,7 @@ contract Modular_Upgradable_OnChainLabTest is OnChainLabTestBase {
 
         bytes32 salt = bytes32(0);
         address account = _createAccount(salt, 0);
-        Modular_OnChainLab accountContract = Modular_OnChainLab(payable(account));
+        OnChainLab accountContract = OnChainLab(payable(account));
 
         // Measure gas for owner() call through router
         vm.startSnapshotGas("Upgradable_RouterOwnerCall");

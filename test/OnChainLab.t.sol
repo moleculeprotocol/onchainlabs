@@ -2,14 +2,14 @@
 pragma solidity ^0.8.33;
 
 import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
-import {Modular_OnChainLab} from "src/Modular_OnChainLab.sol";
+import {OnChainLab} from "src/OnChainLab.sol";
 import {MockCallContract} from "./mock/MockCallContract.sol";
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 
-/// @title Modular_OnChainLabTest
-/// @notice This test suite tests the Modular_OnChainLab contract WITHOUT the upgradable Beacon Router pattern.
+/// @title OnChainLabTest
+/// @notice This test suite tests the OnChainLab contract WITHOUT the upgradable Beacon Router pattern.
 /// This is present so that gas cost comparissons can be made between the two patterns.
-contract Modular_OnChainLabTest is OnChainLabTestBase {
+contract OnChainLabTest is OnChainLabTestBase {
     function setUp() public override {
         super.setUp();
     }
@@ -18,7 +18,7 @@ contract Modular_OnChainLabTest is OnChainLabTestBase {
     // Gas Comparison Tests - Standard Pattern
     // ============================================
     // These tests measure gas costs for the standard (non-upgradable) pattern.
-    // They are designed to be compared with equivalent tests in Modular_Upgradable_OnChainLab.t.sol
+    // They are designed to be compared with equivalent tests in Upgradable_OnChainLab.t.sol
     // to quantify the gas overhead of the upgradable beacon proxy pattern.
 
     /// @notice Measures gas cost for account creation (deployment) in the standard pattern
@@ -111,7 +111,7 @@ contract Modular_OnChainLabTest is OnChainLabTestBase {
 
         bytes32 salt = bytes32(0);
         address account = _createAndInitializeAccount(salt, 0, true);
-        Modular_OnChainLab accountContract = Modular_OnChainLab(payable(account));
+        OnChainLab accountContract = OnChainLab(payable(account));
 
         // Measure gas for owner() call
         vm.startSnapshotGas("Standard_OwnerCall");
@@ -143,7 +143,7 @@ contract Modular_OnChainLabTest is OnChainLabTestBase {
 
         bytes32 salt = bytes32(0);
         address account = _createAndInitializeAccount(salt, 0, true);
-        Modular_OnChainLab accountContract = Modular_OnChainLab(payable(account));
+        OnChainLab accountContract = OnChainLab(payable(account));
 
         // Fund account for execution
         vm.deal(account, 1 ether);

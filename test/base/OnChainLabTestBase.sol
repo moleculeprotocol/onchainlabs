@@ -5,7 +5,7 @@ import {Test} from "forge-std-1.12.0/src/Test.sol";
 import {Vm} from "forge-std-1.12.0/src/Vm.sol";
 import {console2} from "forge-std-1.12.0/src/console2.sol";
 
-import {Modular_OnChainLab} from "src/Modular_OnChainLab.sol";
+import {OnChainLab} from "src/OnChainLab.sol";
 import {ERC6551Registry} from "src/core/ERC6551Registry.sol";
 import {LabNFT} from "src/NFT/LabNFT721A.sol";
 import {MockCallContract} from "../mock/MockCallContract.sol";
@@ -32,7 +32,7 @@ import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
 
 contract OnChainLabTestBase is Test {
-    Modular_OnChainLab public modularOnChainLabImplementation;
+    OnChainLab public modularOnChainLabImplementation;
     ERC6551Registry public erc6551Registry;
     IERC7484Registry public erc7484registry;
     LabNFT public labNft;
@@ -167,7 +167,7 @@ contract OnChainLabTestBase is Test {
             false,
             deployer
         );
-        modularOnChainLabImplementation = Modular_OnChainLab(payable(onChainLabFactory.IMPLEMENTATION()));
+        modularOnChainLabImplementation = OnChainLab(payable(onChainLabFactory.IMPLEMENTATION()));
     }
 
     /// @notice Helper to create a PackedUserOperation struct
@@ -358,7 +358,7 @@ contract OnChainLabTestBase is Test {
     /// @notice Verifies that the owner of the OnChainLab is the user1 who is the signer of the OnChainLab.
     ///         The owner is the address that can execute calls on the OnChainLab.
     /// @dev    Ensures the ownership is correctly set during construction.
-    function test_IsModularOnChainLabOwner() public {
+    function test_IsOnChainLabOwner() public {
         vm.startPrank(user1);
 
         labNft.mint(user1);
@@ -366,7 +366,7 @@ contract OnChainLabTestBase is Test {
         bytes32 salt = bytes32(0);
         accountProxy = _createAccount(salt, 0);
 
-        address onChainLabOwner = Modular_OnChainLab(payable(accountProxy)).owner();
+        address onChainLabOwner = OnChainLab(payable(accountProxy)).owner();
         assertEq(onChainLabOwner, user1, "OnChainLab owner should be user1");
 
         vm.stopPrank();
@@ -389,7 +389,7 @@ contract OnChainLabTestBase is Test {
         // Verify that the root validator is set to the correct value
         ValidationId expectedRootValidator = ValidationId.wrap(bytes21(abi.encodePacked(bytes1(0x00), rootValidator)));
         assertEq(
-            ValidationId.unwrap(Modular_OnChainLab(payable(accountProxy)).rootValidator()),
+            ValidationId.unwrap(OnChainLab(payable(accountProxy)).rootValidator()),
             bytes21(abi.encodePacked(bytes1(0x00), rootValidator))
         );
 
@@ -433,7 +433,7 @@ contract OnChainLabTestBase is Test {
         // This is to satisfy the onlyEntryPoint modifier in the validateUserOp function.
         vm.startPrank(address(entryPoint));
 
-        ValidationData validationData = Modular_OnChainLab(payable(accountProxy)).validateUserOp(userOp, userOpHash, 0);
+        ValidationData validationData = OnChainLab(payable(accountProxy)).validateUserOp(userOp, userOpHash, 0);
 
         uint256 validationResult = ValidationData.unwrap(validationData);
         // NOTE: In 4337, a validation success is represented by a 0 value.
@@ -461,7 +461,7 @@ contract OnChainLabTestBase is Test {
         assertEq(rootValidator.isInitialized(accountProxy), true);
 
         // Check initial state of the account == 0
-        uint256 initialState = Modular_OnChainLab(payable(accountProxy)).state();
+        uint256 initialState = OnChainLab(payable(accountProxy)).state();
         assertEq(initialState, 0, "Initial state should be 0");
 
         // Create a message hash to sign
@@ -525,7 +525,7 @@ contract OnChainLabTestBase is Test {
         accountProxy = _createAccount(salt, 0);
 
         // Check the initial state of the OnChainLab
-        uint256 initialState = Modular_OnChainLab(payable(accountProxy)).state();
+        uint256 initialState = OnChainLab(payable(accountProxy)).state();
         assertEq(initialState, 0, "Initial state should be 0");
 
         // Give user1 some ETH
@@ -541,7 +541,7 @@ contract OnChainLabTestBase is Test {
         uint8 operation = 0; // 0 = call
 
         bytes memory result =
-            Modular_OnChainLab(payable(accountProxy)).execute(address(mockCallContract), value, data, operation);
+            OnChainLab(payable(accountProxy)).execute(address(mockCallContract), value, data, operation);
 
         assertTrue(mockCallContract.switchIsOn());
 
@@ -549,7 +549,7 @@ contract OnChainLabTestBase is Test {
         assertEq(mockCallContract.balance(), 1 ether);
 
         // // Verify the state of the OnChainLab has been updated
-        assertEq(Modular_OnChainLab(payable(accountProxy)).state(), 1);
+        assertEq(OnChainLab(payable(accountProxy)).state(), 1);
 
         vm.stopPrank();
     }
@@ -569,7 +569,7 @@ contract OnChainLabTestBase is Test {
         accountProxy = _createAccount(salt, 0);
 
         // Check the initial state of the OnChainLab
-        uint256 initialState = Modular_OnChainLab(payable(accountProxy)).state();
+        uint256 initialState = OnChainLab(payable(accountProxy)).state();
         assertEq(initialState, 0, "Initial state should be 0");
 
         // Mint the NFT to be registered with the OnChainLab
@@ -598,14 +598,14 @@ contract OnChainLabTestBase is Test {
         uint256 value = 1 ether;
         uint8 operation = 0; // 0 = call
         bytes memory result =
-            Modular_OnChainLab(payable(accountProxy)).execute(address(mockCallContract), value, data, operation);
+            OnChainLab(payable(accountProxy)).execute(address(mockCallContract), value, data, operation);
 
         console2.logBytes(result);
 
         assertTrue(mockCallContract.switchIsOn());
 
         // Confirm the state of the OnChainLab has been updated
-        assertEq(Modular_OnChainLab(payable(accountProxy)).state(), 1);
+        assertEq(OnChainLab(payable(accountProxy)).state(), 1);
 
         // Switch back to user1
         vm.stopPrank();
@@ -615,8 +615,8 @@ contract OnChainLabTestBase is Test {
         data = abi.encodeWithSelector(MockCallContract.flipSwitch.selector);
         value = 1 ether;
         operation = 0; // 0 = call
-        vm.expectRevert(abi.encodeWithSelector(Modular_OnChainLab.InvalidCaller.selector));
-        Modular_OnChainLab(payable(accountProxy)).execute(address(mockCallContract), value, data, operation);
+        vm.expectRevert(abi.encodeWithSelector(OnChainLab.InvalidCaller.selector));
+        OnChainLab(payable(accountProxy)).execute(address(mockCallContract), value, data, operation);
 
         console2.logBytes(result);
 
@@ -634,13 +634,13 @@ contract OnChainLabTestBase is Test {
         bytes32 salt = bytes32(0);
         accountProxy = _createAccount(salt, 0);
 
-        vm.expectRevert(Modular_OnChainLab.SelfOwnershipNotAllowed.selector);
+        vm.expectRevert(OnChainLab.SelfOwnershipNotAllowed.selector);
         labNft.safeTransferFrom(user1, accountProxy, 0);
 
         vm.stopPrank();
     }
 
-    /// @notice Tests ERC-4337 UserOperation validation flow for Modular_OnChainLab with EntryPoint integration.
+    /// @notice Tests ERC-4337 UserOperation validation flow for OnChainLab with EntryPoint integration.
     /// @dev    Simulates bundled execution of a user operation: constructs a valid PackedUserOperation,
     ///         signs it with the current NFT owner, submits via EntryPoint, and validates relayed execution.
     ///         Ensures signature verification, correct forwarding to `execute`, and state changes occur as expected.
@@ -655,7 +655,7 @@ contract OnChainLabTestBase is Test {
         accountProxy = _createAndInitializeAccount(salt, 0, true);
 
         // Check the state of the OnChainLab
-        uint256 initialState = Modular_OnChainLab(payable(accountProxy)).state();
+        uint256 initialState = OnChainLab(payable(accountProxy)).state();
         assertEq(initialState, 0, "Initial state should be 0");
 
         // The bundler is the piece of offchain infra that bundles the txs and pays gas.
@@ -742,10 +742,10 @@ contract OnChainLabTestBase is Test {
         assertTrue(mockCallContract.switchIsOn());
 
         // Confirm the state of the OnChainLab has been updated
-        assertEq(Modular_OnChainLab(payable(accountProxy)).state(), 1);
+        assertEq(OnChainLab(payable(accountProxy)).state(), 1);
     }
 
-    /// @dev Tests that Modular_OnChainLab accounts (4337 + 66551) enforce ownership authorization during userOperations:
+    /// @dev Tests that OnChainLab accounts (4337 + 66551) enforce ownership authorization during userOperations:
     ///      After the NFT (LabNFT) is transferred to a new owner, only the new NFT holder can execute actions via ERC-4337 UserOperations.
     ///      The previous owner (old NFT holder) is no longer authorized to initiate ERC-4337 operations for the same token-bound account.
     function test_4337LabNFTTransferEnforcesOwnershipAuth() public {
@@ -758,7 +758,7 @@ contract OnChainLabTestBase is Test {
         accountProxy = _createAndInitializeAccount(salt, 0, true);
 
         // Check the state of the OnChainLab
-        uint256 initialState = Modular_OnChainLab(payable(accountProxy)).state();
+        uint256 initialState = OnChainLab(payable(accountProxy)).state();
         assertEq(initialState, 0, "Initial state should be 0");
 
         // The bundler is the piece of offchain infra that bundles the txs and pays gas.
@@ -842,7 +842,7 @@ contract OnChainLabTestBase is Test {
         entryPoint.handleOps(ops, payable(beneficiary));
 
         // Confirm the state of the OnChainLab has been updated
-        assertEq(Modular_OnChainLab(payable(accountProxy)).state(), 1);
+        assertEq(OnChainLab(payable(accountProxy)).state(), 1);
 
         // Check that the MockCallContract.switchIsOn == true
         assertTrue(mockCallContract.switchIsOn());
@@ -885,7 +885,7 @@ contract OnChainLabTestBase is Test {
         entryPoint.handleOps(ops2, payable(beneficiary));
 
         // Confirm the state of the OnChainLab has not been updated
-        assertEq(Modular_OnChainLab(payable(accountProxy)).state(), 1);
+        assertEq(OnChainLab(payable(accountProxy)).state(), 1);
 
         // --- Now run as new, correct owner (user2) ---
         PackedUserOperation memory userOp3 =
@@ -908,7 +908,7 @@ contract OnChainLabTestBase is Test {
         entryPoint.handleOps(ops3, payable(beneficiary));
 
         // Confirm the state of the OnChainLab has been updated
-        assertEq(Modular_OnChainLab(payable(accountProxy)).state(), 2);
+        assertEq(OnChainLab(payable(accountProxy)).state(), 2);
 
         // Confirm switch is now off
         assertFalse(mockCallContract.switchIsOn());
@@ -940,7 +940,7 @@ contract OnChainLabTestBase is Test {
         attestors[0] = moleculeRegistryAttestor;
         uint8 threshold = 1;
         bytes memory validatorData = abi.encodePacked(address(modularOnChainLabImplementation));
-        vm.expectRevert(Modular_OnChainLab.AlreadyInitialized.selector);
+        vm.expectRevert(OnChainLab.AlreadyInitialized.selector);
         vm.prank(address(onChainLabFactory));
         modularOnChainLabImplementation.initialize(address(erc7484registry), attestors, threshold, validatorData);
 
@@ -967,9 +967,9 @@ contract OnChainLabTestBase is Test {
         uint8 threshold = 1;
         bytes memory validatorData = abi.encodePacked(address(account));
 
-        vm.expectRevert(Modular_OnChainLab.AlreadyInitialized.selector);
+        vm.expectRevert(OnChainLab.AlreadyInitialized.selector);
         vm.prank(address(onChainLabFactory));
-        Modular_OnChainLab(payable(account)).initialize(address(erc7484registry), attesters, threshold, validatorData);
+        OnChainLab(payable(account)).initialize(address(erc7484registry), attesters, threshold, validatorData);
     }
 
     // ============================================================================
@@ -1000,26 +1000,26 @@ contract OnChainLabTestBase is Test {
         assertTrue(account0 != account2, "Account0 and Account2 should have different addresses");
 
         // Verify all accounts have correct ownership
-        assertEq(Modular_OnChainLab(payable(account0)).owner(), user1, "Account0 should be owned by user1");
-        assertEq(Modular_OnChainLab(payable(account1)).owner(), user1, "Account1 should be owned by user1");
-        assertEq(Modular_OnChainLab(payable(account2)).owner(), user1, "Account2 should be owned by user1");
+        assertEq(OnChainLab(payable(account0)).owner(), user1, "Account0 should be owned by user1");
+        assertEq(OnChainLab(payable(account1)).owner(), user1, "Account1 should be owned by user1");
+        assertEq(OnChainLab(payable(account2)).owner(), user1, "Account2 should be owned by user1");
 
         // Verify accounts are independent - each has its own state
-        assertEq(Modular_OnChainLab(payable(account0)).state(), 0, "Account0 initial state should be 0");
-        assertEq(Modular_OnChainLab(payable(account1)).state(), 0, "Account1 initial state should be 0");
-        assertEq(Modular_OnChainLab(payable(account2)).state(), 0, "Account2 initial state should be 0");
+        assertEq(OnChainLab(payable(account0)).state(), 0, "Account0 initial state should be 0");
+        assertEq(OnChainLab(payable(account1)).state(), 0, "Account1 initial state should be 0");
+        assertEq(OnChainLab(payable(account2)).state(), 0, "Account2 initial state should be 0");
 
         // Execute a function on account0 and verify other accounts are unaffected
         vm.startPrank(user1);
         vm.deal(account0, 1 ether);
         bytes memory data = abi.encodeWithSelector(MockCallContract.flipSwitch.selector);
-        Modular_OnChainLab(payable(account0)).execute(address(mockCallContract), 1 wei, data, 0);
+        OnChainLab(payable(account0)).execute(address(mockCallContract), 1 wei, data, 0);
         vm.stopPrank();
 
         // Verify account0's state changed but others didn't
-        assertEq(Modular_OnChainLab(payable(account0)).state(), 1, "Account0 state should be incremented");
-        assertEq(Modular_OnChainLab(payable(account1)).state(), 0, "Account1 state should remain 0");
-        assertEq(Modular_OnChainLab(payable(account2)).state(), 0, "Account2 state should remain 0");
+        assertEq(OnChainLab(payable(account0)).state(), 1, "Account0 state should be incremented");
+        assertEq(OnChainLab(payable(account1)).state(), 0, "Account1 state should remain 0");
+        assertEq(OnChainLab(payable(account2)).state(), 0, "Account2 state should remain 0");
 
         // Verify accounts can be initialized independently
         _initializeAccount(account1);
@@ -1143,14 +1143,14 @@ contract OnChainLabTestBase is Test {
         // Check that the executor data is correctly set for the account address within the mockExecutor module
         assertEq(mockExecutor.data(address(accountProxy)), abi.encodePacked("executorData"));
 
-        // Cast accountProxy (address) to Modular_OnChainLab contract instance to access executorConfig function.
-        // executorConfig is accessible because Modular_OnChainLab inherits from ValidationManager,
+        // Cast accountProxy (address) to OnChainLab contract instance to access executorConfig function.
+        // executorConfig is accessible because OnChainLab inherits from ValidationManager,
         // which inherits from ExecutorManager (where executorConfig is defined).
-        // Inheritance chain: Modular_OnChainLab -> ValidationManager -> ExecutorManager
+        // Inheritance chain: OnChainLab -> ValidationManager -> ExecutorManager
         // executorConfig returns the ExecutorConfig struct containing the install-state flag.
         // This verifies that the executor was correctly marked as installed during module installation.
         ExecutorManager.ExecutorConfig memory config =
-            Modular_OnChainLab(payable(accountProxy)).executorConfig(mockExecutor);
+            OnChainLab(payable(accountProxy)).executorConfig(mockExecutor);
         assertTrue(config.installed);
 
         // We send the transaction from a different address (user2) to illustrate a key point:
@@ -1412,9 +1412,9 @@ contract OnChainLabTestBase is Test {
         // Check that the fallback data is correctly set for the account address within the mockFallback module
         assertEq(mockFallback.data(address(accountProxy)), abi.encodePacked("fallbackData"));
 
-        // Cast accountProxy (address) to Modular_OnChainLab contract instance to access selectorConfig function.
+        // Cast accountProxy (address) to OnChainLab contract instance to access selectorConfig function.
         SelectorManager.SelectorConfig memory config =
-            Modular_OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
+            OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
         // Fallback caller policy is explicitly EntryPoint-only.
         assertEq(uint8(config.callerPolicy), uint8(CallerPolicy.ENTRYPOINT_ONLY));
 
@@ -1461,7 +1461,7 @@ contract OnChainLabTestBase is Test {
         _installFallbackWithCallType(accountProxy, CALLTYPE_DELEGATECALL); // Install fallback with CALLTYPE_DELEGATECALL.
 
         SelectorManager.SelectorConfig memory config = // Load the selector configuration for the fallback function.
-            Modular_OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
+            OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
         assertEq( // Assert the call type is set to delegatecall.
             CallType.unwrap(config.callType), // Read the stored call type from the selector config.
             CallType.unwrap(CALLTYPE_DELEGATECALL) // Compare against the delegatecall constant.
@@ -1505,7 +1505,7 @@ contract OnChainLabTestBase is Test {
             })
         );
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
 
         bytes memory conflictInitData = abi.encode(
             InstallFallbackData({
@@ -1518,7 +1518,7 @@ contract OnChainLabTestBase is Test {
         );
         vm.expectRevert(SelectorManager.SelectorAlreadyAssigned.selector);
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).installModule(
+        OnChainLab(payable(accountProxy)).installModule(
             MODULE_TYPE_FALLBACK, address(mockFallback2), conflictInitData
         );
     }
@@ -1541,7 +1541,7 @@ contract OnChainLabTestBase is Test {
         );
         vm.recordLogs();
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
         _assertModuleLifecycleEvent(keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback));
 
         bytes memory overwriteInitData = abi.encode(
@@ -1555,21 +1555,21 @@ contract OnChainLabTestBase is Test {
         );
         vm.recordLogs();
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).installModule(
+        OnChainLab(payable(accountProxy)).installModule(
             MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData
         );
         _assertModuleLifecycleEvent(
             keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback2)
         );
 
-        SelectorManager.SelectorConfig memory config = Modular_OnChainLab(payable(accountProxy)).selectorConfig(selector);
+        SelectorManager.SelectorConfig memory config = OnChainLab(payable(accountProxy)).selectorConfig(selector);
         assertEq(config.module, address(mockFallback2), "Overwrite should replace selector target");
 
         bytes memory selectorContext = abi.encodePacked(selector);
-        bool oldInstalled = Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+        bool oldInstalled = OnChainLab(payable(accountProxy)).isModuleInstalled(
             MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
         );
-        bool newInstalled = Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+        bool newInstalled = OnChainLab(payable(accountProxy)).isModuleInstalled(
             MODULE_TYPE_FALLBACK, address(mockFallback2), selectorContext
         );
         assertFalse(oldInstalled, "Old fallback module should not be installed after overwrite");
@@ -1592,7 +1592,7 @@ contract OnChainLabTestBase is Test {
             })
         );
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
 
         bytes memory overwriteInitData = abi.encode(
             InstallFallbackData({
@@ -1605,7 +1605,7 @@ contract OnChainLabTestBase is Test {
         );
         vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector);
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).installModule(
+        OnChainLab(payable(accountProxy)).installModule(
             MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData
         );
     }
@@ -1628,12 +1628,12 @@ contract OnChainLabTestBase is Test {
 
         vm.recordLogs();
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), initData);
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), initData);
         _assertModuleLifecycleEvent(keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback));
 
         vm.recordLogs();
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+        OnChainLab(payable(accountProxy)).uninstallModule(
             MODULE_TYPE_FALLBACK, address(mockFallback), abi.encodePacked(selector, abi.encodePacked("fallbackDeinitData"))
         );
         _assertModuleLifecycleEvent(
@@ -1649,9 +1649,9 @@ contract OnChainLabTestBase is Test {
         _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
 
         bool installedWithEmptyContext =
-            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), "");
+            OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), "");
         bool installedWithShortContext =
-            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), hex"123456");
+            OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), hex"123456");
 
         assertFalse(installedWithEmptyContext, "Empty context should return false");
         assertFalse(installedWithShortContext, "Context shorter than 4 bytes should return false");
@@ -1825,7 +1825,7 @@ contract OnChainLabTestBase is Test {
 
     function test_InvalidateNonce_UpdatesCurrentAndValidFrom_WhenCalledByOwner() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         assertEq(account.currentNonce(), uint32(1), "Initial current nonce should be 1");
         assertEq(account.validNonceFrom(), uint32(0), "Initial valid nonce floor should be 0");
@@ -1839,7 +1839,7 @@ contract OnChainLabTestBase is Test {
 
     function test_InvalidateNonce_UpdatesCurrentAndValidFrom_WhenCalledByEntryPoint() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(address(entryPoint));
         account.invalidateNonce(6);
@@ -1850,17 +1850,17 @@ contract OnChainLabTestBase is Test {
 
     function test_RevertWhen_InvalidateNonceCalledByUnauthorizedCaller() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
         address user2 = makeAddr("user2");
 
-        vm.expectRevert(Modular_OnChainLab.InvalidCaller.selector);
+        vm.expectRevert(OnChainLab.InvalidCaller.selector);
         vm.prank(user2);
         account.invalidateNonce(5);
     }
 
     function test_RevertWhen_InvalidateNonceNotIncreasing() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
         account.invalidateNonce(5);
@@ -1876,7 +1876,7 @@ contract OnChainLabTestBase is Test {
 
     function test_InvalidateNonce_AllowsSequentialFloorIncrements() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
         account.invalidateNonce(10);
@@ -1891,7 +1891,7 @@ contract OnChainLabTestBase is Test {
 
     function test_InvalidateNonce_BoundaryValues() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.expectRevert(ValidationManager.InvalidNonce.selector);
         vm.prank(user1);
@@ -1909,7 +1909,7 @@ contract OnChainLabTestBase is Test {
 
     function test_InvalidateNonce_AllowsMaxIncrementSizeJump() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
         account.invalidateNonce(11);
@@ -1920,7 +1920,7 @@ contract OnChainLabTestBase is Test {
 
     function test_RevertWhen_InvalidateNonceExceedsMaxIncrementSize() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.expectRevert(ValidationManager.NonceInvalidationError.selector);
         vm.prank(user1);
@@ -1929,7 +1929,7 @@ contract OnChainLabTestBase is Test {
 
     function test_RevertWhen_InvalidateNonceEqualsCurrentNonce() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
         uint32 current = account.currentNonce();
 
         vm.prank(user1);
@@ -1942,7 +1942,7 @@ contract OnChainLabTestBase is Test {
 
     function test_RevertWhen_InvalidateNonceLessThanCurrentNonce() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
         account.invalidateNonce(9);
@@ -1954,7 +1954,7 @@ contract OnChainLabTestBase is Test {
 
     function test_InvalidateNonce_MultiStepProgression() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
         account.invalidateNonce(5);
@@ -1976,7 +1976,7 @@ contract OnChainLabTestBase is Test {
     /// @dev Validator install nonce paths are internal-only today and cannot be directly exercised from tests.
     function test_InvalidateNonce_AffectsValidationInstallNoncePath() public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
         account.invalidateNonce(11);
@@ -1994,7 +1994,7 @@ contract OnChainLabTestBase is Test {
 
     function testFuzz_InvalidateNonce_MonotonicIncrease(uint32 seedA, uint32 seedB) public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         uint32 current = account.currentNonce();
         uint32 nonceA = uint32(bound(uint256(seedA), uint256(current + 1), uint256(current + 10)));
@@ -2013,7 +2013,7 @@ contract OnChainLabTestBase is Test {
 
     function testFuzz_InvalidateNonce_RevertWhen_NonIncreasing(uint32 nextNonce, uint32 firstNonce) public {
         initializeRootValidator();
-        Modular_OnChainLab account = Modular_OnChainLab(payable(accountProxy));
+        OnChainLab account = OnChainLab(payable(accountProxy));
 
         uint32 boundedFirst = uint32(bound(uint256(firstNonce), 1, uint256(account.currentNonce() + 1)));
         vm.prank(user1);
@@ -2033,18 +2033,18 @@ contract OnChainLabTestBase is Test {
     function test_RevertWhen_UninstallModuleCalledByNonEntryPoint() public {
         initializeRootValidator();
 
-        vm.expectRevert(Modular_OnChainLab.InvalidCaller.selector);
+        vm.expectRevert(OnChainLab.InvalidCaller.selector);
         vm.prank(user1);
-        Modular_OnChainLab(payable(accountProxy)).uninstallModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes(""));
+        OnChainLab(payable(accountProxy)).uninstallModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes(""));
     }
 
     /// @notice Tests that uninstallModule reverts for unsupported module types.
     function test_RevertWhen_UninstallModuleInvalidType() public {
         initializeRootValidator();
 
-        vm.expectRevert(Modular_OnChainLab.InvalidModuleType.selector);
+        vm.expectRevert(OnChainLab.InvalidModuleType.selector);
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).uninstallModule(type(uint256).max, address(mockExecutor), bytes(""));
+        OnChainLab(payable(accountProxy)).uninstallModule(type(uint256).max, address(mockExecutor), bytes(""));
     }
 
     /// @notice Tests executor uninstall path clears installed flag and calls module onUninstall.
@@ -2054,23 +2054,23 @@ contract OnChainLabTestBase is Test {
         _installExecutor(accountProxy);
 
         assertTrue(
-            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+            OnChainLab(payable(accountProxy)).isModuleInstalled(
                 MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes("")
             )
         );
         assertEq(mockExecutor.data(address(accountProxy)), abi.encodePacked("executorData"));
 
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+        OnChainLab(payable(accountProxy)).uninstallModule(
             MODULE_TYPE_EXECUTOR, address(mockExecutor), abi.encodePacked("executorDeinitData")
         );
 
         ExecutorManager.ExecutorConfig memory config =
-            Modular_OnChainLab(payable(accountProxy)).executorConfig(mockExecutor);
+            OnChainLab(payable(accountProxy)).executorConfig(mockExecutor);
         assertFalse(config.installed, "Executor should no longer be installed");
         assertEq(mockExecutor.data(address(accountProxy)), bytes(""), "Executor module data should be cleared");
         assertFalse(
-            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+            OnChainLab(payable(accountProxy)).isModuleInstalled(
                 MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes("")
             ),
             "isModuleInstalled should return false after uninstall"
@@ -2085,7 +2085,7 @@ contract OnChainLabTestBase is Test {
 
         bytes memory selectorContext = abi.encodePacked(MockFallback.fallbackFunction.selector);
         assertTrue(
-            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+            OnChainLab(payable(accountProxy)).isModuleInstalled(
                 MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
             )
         );
@@ -2093,7 +2093,7 @@ contract OnChainLabTestBase is Test {
 
         vm.recordLogs();
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+        OnChainLab(payable(accountProxy)).uninstallModule(
             MODULE_TYPE_FALLBACK,
             address(mockFallback),
             abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
@@ -2103,12 +2103,12 @@ contract OnChainLabTestBase is Test {
         );
 
         SelectorManager.SelectorConfig memory config =
-            Modular_OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
+            OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
         assertEq(config.module, address(0), "Fallback selector target should be cleared");
         assertEq(CallType.unwrap(config.callType), bytes1(0x00), "Fallback selector callType should reset to zero");
         assertEq(mockFallback.data(address(accountProxy)), bytes(""), "Single-call fallback uninstall should call onUninstall");
         assertFalse(
-            Modular_OnChainLab(payable(accountProxy)).isModuleInstalled(
+            OnChainLab(payable(accountProxy)).isModuleInstalled(
                 MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
             ),
             "isModuleInstalled should return false after fallback uninstall"
@@ -2120,9 +2120,9 @@ contract OnChainLabTestBase is Test {
         initializeRootValidator();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
 
-        vm.expectRevert(Modular_OnChainLab.InvalidSelector.selector);
+        vm.expectRevert(OnChainLab.InvalidSelector.selector);
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+        OnChainLab(payable(accountProxy)).uninstallModule(
             MODULE_TYPE_FALLBACK, address(mockFallback), abi.encodePacked(bytes4(keccak256("doesNotExist()")), bytes(""))
         );
     }
@@ -2134,9 +2134,9 @@ contract OnChainLabTestBase is Test {
         _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
         _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
 
-        vm.expectRevert(Modular_OnChainLab.InvalidSelector.selector);
+        vm.expectRevert(OnChainLab.InvalidSelector.selector);
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+        OnChainLab(payable(accountProxy)).uninstallModule(
             MODULE_TYPE_FALLBACK,
             address(mockFallback2),
             abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
@@ -2158,14 +2158,14 @@ contract OnChainLabTestBase is Test {
         );
 
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).uninstallModule(
+        OnChainLab(payable(accountProxy)).uninstallModule(
             MODULE_TYPE_FALLBACK,
             address(mockFallback),
             abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
         );
 
         SelectorManager.SelectorConfig memory config =
-            Modular_OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
+            OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
         assertEq(config.module, address(0), "Fallback selector target should be cleared");
         assertEq(CallType.unwrap(config.callType), bytes1(0x00), "Fallback selector callType should reset to zero");
         assertEq(
@@ -2183,6 +2183,6 @@ contract OnChainLabTestBase is Test {
 
         vm.expectRevert();
         vm.prank(address(entryPoint));
-        Modular_OnChainLab(payable(accountProxy)).uninstallModule(MODULE_TYPE_FALLBACK, address(mockFallback), hex"12");
+        OnChainLab(payable(accountProxy)).uninstallModule(MODULE_TYPE_FALLBACK, address(mockFallback), hex"12");
     }
 }

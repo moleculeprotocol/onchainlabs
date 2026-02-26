@@ -13,7 +13,7 @@ import {
     ERC1271_INVALID
 } from "src/types/Constants.sol";
 
-import {Modular_OnChainLab} from "src/Modular_OnChainLab.sol";
+import {OnChainLab} from "src/OnChainLab.sol";
 
 contract RootValidator is IValidator {
     // ============================================================================
@@ -58,7 +58,7 @@ contract RootValidator is IValidator {
         returns (uint256)
     {
         address payable onchainlabAddr = ecdsaValidatorStorage[msg.sender].onchainlab;
-        Modular_OnChainLab onchainlab = Modular_OnChainLab(onchainlabAddr);
+        OnChainLab onchainlab = OnChainLab(onchainlabAddr);
         address owner = onchainlab.signer();
 
         // The next two if-blocks attempt signature verification using two common ECDSA "message hash" encodings:
@@ -90,7 +90,7 @@ contract RootValidator is IValidator {
         returns (bytes4)
     {
         address payable onchainlabAddr = ecdsaValidatorStorage[msg.sender].onchainlab;
-        Modular_OnChainLab onchainlab = Modular_OnChainLab(onchainlabAddr);
+        OnChainLab onchainlab = OnChainLab(onchainlabAddr);
         address owner = onchainlab.signer();
         // The next two if-blocks attempt signature verification using two common ECDSA "message hash" encodings:
         //   1. First, we check if the recovered signer of the raw userOpHash (as passed in) matches the NFT owner.
