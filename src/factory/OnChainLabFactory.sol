@@ -64,7 +64,6 @@ contract OnChainLabFactory {
         address _moleculeRegistryAttestor,
         address _entryPoint,
         address _rootValidator,
-        bool _useBeacon,
         address _beaconOwner
     ) {
         if (address(_erc6551Registry).code.length == 0) revert RegistryNotDeployed();
@@ -82,18 +81,12 @@ contract OnChainLabFactory {
         IMPLEMENTATION = address(impl);
         if (IMPLEMENTATION.code.length == 0) revert ImplementationNotDeployed();
 
-        if (_useBeacon) {
-            if (_beaconOwner == address(0)) revert InvalidBeaconOwner();
-            OnChainLabBeacon deployedBeacon = new OnChainLabBeacon(IMPLEMENTATION, _beaconOwner);
-            BEACON = address(deployedBeacon);
-            OnChainLabRouter deployedRouter = new OnChainLabRouter(BEACON);
-            ROUTER = address(deployedRouter);
-            if (ROUTER.code.length == 0) revert RouterNotDeployed();
-        } else {
-            // Standard (non-upgradable) pattern: accounts point directly to the implementation.
-            BEACON = address(0);
-            ROUTER = IMPLEMENTATION;
-        }
+        if (_beaconOwner == address(0)) revert InvalidBeaconOwner();
+        OnChainLabBeacon deployedBeacon = new OnChainLabBeacon(IMPLEMENTATION, _beaconOwner);
+        BEACON = address(deployedBeacon);
+        OnChainLabRouter deployedRouter = new OnChainLabRouter(BEACON);
+        ROUTER = address(deployedRouter);
+        if (ROUTER.code.length == 0) revert RouterNotDeployed();
     }
 
     // ============================================================================
@@ -133,10 +126,9 @@ contract OnChainLabFactory {
         account = _createAccount(LAB_NFT_CONTRACT, tokenId, salt);
     }
 
-    /// @notice Initializes an already-created account through the factory.
-    /// @dev This is useful for the standard (non-upgradable) pattern where account creation
-    ///      can be done directly via ERC6551Registry, but initialization must be performed
-    ///      by the factory (FACTORY-gated in the implementation).
+    /// @notice Re-runs account initialization checks through the factory.
+    /// @dev Account creation already initializes accounts, but this entrypoint remains useful
+    ///      as an explicit idempotent initialization trigger.
     ///      Public access is intentional; the implementation enforces the factory gate.
     // aderyn-fp-next-line(unprotected-initializer)
     function initializeAccount(address account) external {

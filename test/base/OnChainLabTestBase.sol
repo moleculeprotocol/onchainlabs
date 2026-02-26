@@ -44,7 +44,7 @@ contract OnChainLabTestBase is Test {
     MockFallback public mockFallback2;
     address public accountProxy; //<-- this is the OnChainLab address
 
-    // Optional infrastructure for upgradable pattern (only initialized if needed)
+    // Upgrade infrastructure shared by all accounts in the suite.
     OnChainLabFactory public onChainLabFactory;
     OnChainLabRouter public onChainLabRouter;
     OnChainLabBeacon public onChainLabBeacon;
@@ -85,28 +85,27 @@ contract OnChainLabTestBase is Test {
         vm.stopPrank();
     }
 
-    /// @notice Virtual method to create an account - can be overridden by subclasses
-    /// @dev Default implementation uses direct ERC6551Registry.createAccount
+    /// @notice Virtual method to create an account - can be overridden by subclasses.
+    /// @dev Default implementation uses the factory path (router+beacon account flow).
     /// @param salt The salt for CREATE2 deployment
     /// @param tokenId The token ID to bind the account to
     /// @return The address of the created account
     function _createAccount(bytes32 salt, uint256 tokenId) internal virtual returns (address) {
-        return erc6551Registry.createAccount(
-            address(modularOnChainLabImplementation), salt, block.chainid, address(labNft), tokenId
-        );
+        return onChainLabFactory.createAccount(address(labNft), tokenId, salt);
     }
 
-    /// @notice Virtual method to initialize an account - can be overridden by subclasses
-    /// @dev Default implementation routes initialization through the factory to satisfy FACTORY gating
+    /// @notice Virtual method to re-run initialization checks on an account.
+    /// @dev The factory create flow already initializes accounts, but this hook is useful for
+    ///      idempotency-focused tests.
     /// @param account The account address to initialize
     function _initializeAccount(address account) internal virtual {
         onChainLabFactory.initializeAccount(account);
     }
 
-    /// @notice Helper method to create and optionally initialize an account
+    /// @notice Helper method to create and optionally re-run initialization checks.
     /// @param salt The salt for CREATE2 deployment
     /// @param tokenId The token ID to bind the account to
-    /// @param shouldInitialize Whether to initialize the account after creation
+    /// @param shouldInitialize Whether to call the idempotent initialize hook after creation
     /// @return The address of the created account
     function _createAndInitializeAccount(bytes32 salt, uint256 tokenId, bool shouldInitialize)
         internal
@@ -155,7 +154,7 @@ contract OnChainLabTestBase is Test {
     }
 
     /// @notice Helper to deploy the factory and implementation for tests.
-    /// @dev The factory must deploy the implementation so only the factory can initialize accounts.
+    /// @dev The factory also deploys the router and beacon used by all accounts in the suite.
     function _deployFactory() internal virtual {
         onChainLabFactory = new OnChainLabFactory(
             address(erc6551Registry),
@@ -164,9 +163,10 @@ contract OnChainLabTestBase is Test {
             moleculeRegistryAttestor,
             address(entryPoint),
             address(rootValidator),
-            false,
             deployer
         );
+        onChainLabBeacon = OnChainLabBeacon(onChainLabFactory.BEACON());
+        onChainLabRouter = OnChainLabRouter(payable(onChainLabFactory.ROUTER()));
         modularOnChainLabImplementation = OnChainLab(payable(onChainLabFactory.IMPLEMENTATION()));
     }
 
@@ -293,15 +293,14 @@ contract OnChainLabTestBase is Test {
         );
     }
 
-    /// @notice Verifies that the address of the TBA (Token Bound Account) deployed via the ERC6551Registry's createAccount matches the address returned by the registry's account() view function.
-    ///         Also reconstructs the expected minimal proxy initcode and validates the internal create2 address derivation logic.
-    /// @dev    Ensures correct address computation and registry/account implementation alignment for ERC-6551 accounts.
-    /// @dev    This test is specific to the direct registry pattern and should be overridden for factory-based patterns.
+    /// @notice Verifies that factory-created account addresses match ERC6551Registry.account() computation.
+    ///         Also reconstructs the minimal proxy initcode and validates CREATE2 derivation logic.
+    /// @dev Ensures correct address computation for the router-based account deployment flow.
     function test_checkDeploymentAddressIsCorrect() public virtual {
         vm.startPrank(deployer);
 
-        // First, create the TBA using the registry's createAccount function.
-        // This deploys an 1167 minimal proxy and connects it to the account implementation.
+        // First, create the TBA through the factory.
+        // The registry deploys an EIP-1167 proxy with the router as the implementation target.
         bytes32 salt = bytes32(0);
         accountProxy = _createAccount(salt, 1);
 
@@ -309,7 +308,7 @@ contract OnChainLabTestBase is Test {
 
         // Use the registry's account function to return the expected address
         address expectedAddress =
-            erc6551Registry.account(address(modularOnChainLabImplementation), salt, block.chainid, address(labNft), 1);
+            erc6551Registry.account(address(onChainLabRouter), salt, block.chainid, address(labNft), 1);
 
         // Verify the returned address matches the deployed address
         assertEq(accountProxy, expectedAddress, "Registry account() should match deployed address");
@@ -320,7 +319,7 @@ contract OnChainLabTestBase is Test {
         // So tokenContract must be 32 bytes, not 20 bytes
         bytes memory initcode = abi.encodePacked(
             hex"3d60ad80600a3d3981f3363d3d373d3d3d363d73", // ERC-1167 header (20 bytes)
-            address(modularOnChainLabImplementation), // Implementation address (20 bytes)
+            address(onChainLabRouter), // Router address (20 bytes)
             hex"5af43d82803e903d91602b57fd5bf3", // ERC-1167 footer (15 bytes)
             salt, // salt (32 bytes)
             block.chainid, // chainId (32 bytes)

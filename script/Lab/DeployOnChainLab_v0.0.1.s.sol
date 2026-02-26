@@ -100,7 +100,6 @@ contract Deploy is Script, Config {
             moleculeRegistryAttestor,
             entryPoint,
             rootValidatorAddress,
-            true,
             beaconOwner
         );
 

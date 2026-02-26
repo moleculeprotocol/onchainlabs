@@ -1,10 +1,11 @@
 {
-  "Standard_AccountCreation": "80114",
-  "Standard_AccountCreationAndInit": "262892",
-  "Standard_AccountInitialization": "182916",
-  "Standard_DirectExecute": "60753",
-  "Standard_OwnerCall": "2962",
-  "Standard_RootValidatorCall": "2612",
-  "Standard_StateCall": "4532",
-  "Standard_UserOpExecution": "116668"
+  "AccountCreation": "268158",
+  "AccountCreationAndInit": "268169",
+  "AccountInitialization": "4379",
+  "DirectExecute": "61947",
+  "OwnerCall": "4132",
+  "RootValidatorCall": "3806",
+  "RouterOwnerCall": "4138",
+  "StateCall": "5722",
+  "UserOpExecution": "120323"
 }

@@ -228,7 +228,7 @@ Tests are in `test/` and include:
 - **Module installation**: executors and fallbacks
 - **Registry flows**: attestation, revocation, expiry checks
 - **Upgradeability**: beacon upgrade affects all accounts
-- **Gas comparisons**: standard vs upgradeable deployments
+- **Gas snapshots**: router/beacon execution and account lifecycle operations
 
 Fork tests use Sepolia at block `9628905` (set `SEPOLIA_RPC`).
 

@@ -10,7 +10,6 @@
 - IAccountExecute's `executeUserOp` is not implemented (not required by ERC-4337); ivenstigate fully if needed (doesn't seem to be) and consider adding for tooling compatibility and centralised execution policy.
 - Missing execution mode: `BATCH_CALL` in `executeFromExecutor` is not implemented due to time constraits
 - Root validator behavior: decide whether `changeRootValidator` or uninstalling the root validator should be allowed; consider hardcoding to reduce gas.
-- Factory should only support upgradeable OCLs; current dual-mode exists only for gas/feature comparison.
 - Deployment scripts: only target Sepolia; use a single key for all contracts; script helpers should be split into their own file; scripts lack tests.
 - Define all required EOAs, responsibilities and security profiles for deployment (e.g., `beaconOwner` upgrades all labs via `OnChainLabBeacon.upgradeTo`).
 - Consider a new ERC based on the BeaconRouter pattern to support minimal proxies.

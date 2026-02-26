@@ -62,7 +62,6 @@ contract DeployFactory is Script {
             moleculeRegistryAttestor,
             entryPoint,
             rootValidatorAddress,
-            true,
             beaconOwner
         );
 
