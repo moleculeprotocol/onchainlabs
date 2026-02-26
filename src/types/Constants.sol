@@ -52,3 +52,6 @@ uint256 constant MODULE_TYPE_EXECUTOR = 2;
 uint256 constant MODULE_TYPE_FALLBACK = 3;
 uint256 constant MODULE_TYPE_POLICY = 5;
 uint256 constant MODULE_TYPE_SIGNER = 6;
+
+// Validation nonce invalidation policy
+uint32 constant MAX_NONCE_INCREMENT_SIZE = 10;

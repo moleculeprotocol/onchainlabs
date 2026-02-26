@@ -14,7 +14,8 @@ import {
     VALIDATION_TYPE_VALIDATOR,
     VALIDATION_TYPE_ROOT,
     VALIDATION_TYPE_PERMISSION,
-    MODULE_TYPE_VALIDATOR
+    MODULE_TYPE_VALIDATOR,
+    MAX_NONCE_INCREMENT_SIZE
 } from "src/types/Constants.sol";
 
 /**
@@ -54,6 +55,7 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
     // ============================================================================
 
     event RootValidatorUpdated(ValidationId rootValidator);
+    event NonceInvalidated(uint32 newNonce);
 
     // ============================================================================
     // ERRORS
@@ -62,6 +64,7 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
     /// @notice Custom error for invalid nonce
     /// @dev This error is thrown when the nonce is invalid
     error InvalidNonce();
+    error NonceInvalidationError();
 
     /// @notice Custom error for invalid validation type
     /// @dev This error is thrown when the validation type is invalid
@@ -73,6 +76,14 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
 
     function rootValidator() external view returns (ValidationId) {
         return _validationStorage().rootValidator;
+    }
+
+    function currentNonce() external view returns (uint32) {
+        return _validationStorage().currentNonce;
+    }
+
+    function validNonceFrom() external view returns (uint32) {
+        return _validationStorage().validNonceFrom;
     }
 
     // ============================================================================
@@ -118,6 +129,23 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
         } else if (vType == VALIDATION_TYPE_PERMISSION) {
             // If the validator is a permission, install the permission
             // PLACEHOLDER: Call `_installPermission` function to install the permission
+        }
+    }
+
+    /// @notice Invalidates validator nonces below `nonce`.
+    /// @dev Allows raising the validity floor independently of current install cursor.
+    function _invalidateNonce(uint32 nonce) internal {
+        ValidationStorage storage state = _validationStorage();
+        // As a precaution, cast to uint256 so `currentNonce + MAX_NONCE_INCREMENT_SIZE` cannot overflow at uint32 max.
+        if (uint256(state.currentNonce) + uint256(MAX_NONCE_INCREMENT_SIZE) < uint256(nonce)) {
+            revert NonceInvalidationError();
+        }
+        if (nonce <= state.validNonceFrom) {
+            revert InvalidNonce();
+        }
+        state.validNonceFrom = nonce;
+        if (state.currentNonce < state.validNonceFrom) {
+            state.currentNonce = state.validNonceFrom;
         }
     }
 

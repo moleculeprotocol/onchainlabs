@@ -354,6 +354,12 @@ contract Modular_OnChainLab is
         (bool success,) = to.call{value: amount}("");
     }
 
+    /// @notice Invalidates validator installation nonces below `newNonce`.
+    /// @dev Raises the minimum valid nonce threshold and only advances current nonce if it is below the new floor.
+    function invalidateNonce(uint32 newNonce) external onlyEntryPointOrOwner {
+        ValidationManager._invalidateNonce(newNonce);
+    }
+
     /// @notice ERC-6551 interface check for signer validity.
     /// @dev This function is required by the IERC6551Account interface and is used by external contracts
     ///      (like marketplaces or registries) to verify if an address has permission to sign for this account

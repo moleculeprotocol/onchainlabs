@@ -1,11 +1,11 @@
 {
-  "Upgradable_AccountCreation": "268064",
-  "Upgradable_AccountCreationAndInit": "268111",
+  "Upgradable_AccountCreation": "268152",
+  "Upgradable_AccountCreationAndInit": "268199",
   "Upgradable_AccountInitialization": "139",
-  "Upgradable_DirectExecute": "61925",
-  "Upgradable_OwnerCall": "4110",
-  "Upgradable_RootValidatorCall": "3728",
-  "Upgradable_RouterOwnerCall": "4110",
-  "Upgradable_StateCall": "5656",
-  "Upgradable_UserOpExecution": "120229"
+  "Upgradable_DirectExecute": "61947",
+  "Upgradable_OwnerCall": "4132",
+  "Upgradable_RootValidatorCall": "3794",
+  "Upgradable_RouterOwnerCall": "4132",
+  "Upgradable_StateCall": "5722",
+  "Upgradable_UserOpExecution": "120317"
 }
