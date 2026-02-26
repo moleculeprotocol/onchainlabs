@@ -9,7 +9,6 @@
 - Execution complexity: multiple `execute` overloads increase cognitive load; may need to rethink this.
 - IAccountExecute's `executeUserOp` is not implemented (not required by ERC-4337); ivenstigate fully if needed (doesn't seem to be) and consider adding for tooling compatibility and centralised execution policy.
 - Missing execution mode: `BATCH_CALL` in `executeFromExecutor` is not implemented due to time constraits
-- Missing account functions: `invalidateNonce()` is not implemented.
 - Root validator behavior: decide whether `changeRootValidator` or uninstalling the root validator should be allowed; consider hardcoding to reduce gas.
 - Factory should only support upgradeable OCLs; current dual-mode exists only for gas/feature comparison.
 - Deployment scripts: only target Sepolia; use a single key for all contracts; script helpers should be split into their own file; scripts lack tests.
