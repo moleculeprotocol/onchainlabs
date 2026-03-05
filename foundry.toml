@@ -15,11 +15,11 @@ sepolia = { key = "${ETHERSCAN_API_KEY}" }
 
 [dependencies]
 forge-std = "1.12.0"
-"@openzeppelin-contracts" = "5.5.0"
 erc721a = "4.3.0"
 solady = "0.1.26"
 eth-infinitism-account-abstraction = "0.9.0"
 excessively-safe-call = { version = "0.0.1-rc.1", git = "https://github.com/nomad-xyz/ExcessivelySafeCall.git", rev = "5982c8ea02b84988220de7343e43ebb801069d08" }
+"@openzeppelin-contracts" = "5.6.0"
 
 [soldeer]
 # whether soldeer manages remappings
@@ -37,5 +37,19 @@ remappings_prefix = ""
 # where to store the remappings ("txt" for `remappings.txt` or "config" for `foundry.toml`)
 # ignored when `soldeer.toml` is used as config (uses `remappings.txt`)
 remappings_location = "txt"
+
+# Invariant settings used for local development runs.
+[invariant]
+runs = 16
+depth = 50
+fail_on_revert = false
+show_metrics = true
+
+# Stronger invariant profile for CI / pre-merge verification.
+[profile.ci.invariant]
+runs = 256
+depth = 500
+fail_on_revert = false
+show_metrics = true
 
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
