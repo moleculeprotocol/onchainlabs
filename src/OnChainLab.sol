@@ -4,21 +4,21 @@
 pragma solidity ^0.8.33;
 
 // 6551 Imports
-import {IERC165} from "@openzeppelin-contracts-5.5.0/interfaces/IERC165.sol";
-import {IERC721} from "@openzeppelin-contracts-5.5.0/interfaces/IERC721.sol";
-import {IERC1271} from "@openzeppelin-contracts-5.5.0/interfaces/IERC1271.sol";
+import {IERC165} from "@openzeppelin-contracts-5.6.0/interfaces/IERC165.sol";
+import {IERC721} from "@openzeppelin-contracts-5.6.0/interfaces/IERC721.sol";
+import {IERC1271} from "@openzeppelin-contracts-5.6.0/interfaces/IERC1271.sol";
 import {IERC6551Account} from "src/interfaces/IERC6551Account.sol";
 import {IERC6551Executable} from "src/interfaces/IERC6551Executable.sol";
 
 // 4337 Imports
-import {SignatureChecker} from "@openzeppelin-contracts-5.5.0/utils/cryptography/SignatureChecker.sol";
-import {EIP712} from "@openzeppelin-contracts-5.5.0/utils/cryptography/EIP712.sol";
-import {ERC7739} from "@openzeppelin-contracts-5.5.0/utils/cryptography/signers/draft-ERC7739.sol";
-import {AbstractSigner} from "@openzeppelin-contracts-5.5.0/utils/cryptography/signers/AbstractSigner.sol";
+import {SignatureChecker} from "@openzeppelin-contracts-5.6.0/utils/cryptography/SignatureChecker.sol";
+import {EIP712} from "@openzeppelin-contracts-5.6.0/utils/cryptography/EIP712.sol";
+import {ERC7739} from "@openzeppelin-contracts-5.6.0/utils/cryptography/signers/draft-ERC7739.sol";
+import {AbstractSigner} from "@openzeppelin-contracts-5.6.0/utils/cryptography/signers/AbstractSigner.sol";
 import {IAccount as ERC4337Account} from "src/interfaces/IERC4337Account.sol";
 import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
-import {ECDSA} from "@openzeppelin-contracts-5.5.0/utils/cryptography/ECDSA.sol";
+import {ECDSA} from "@openzeppelin-contracts-5.6.0/utils/cryptography/ECDSA.sol";
 
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {IExecutor} from "src/interfaces/IERC7579Modules.sol";

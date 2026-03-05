@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import {UpgradeableBeacon} from "@openzeppelin-contracts-5.5.0/proxy/beacon/UpgradeableBeacon.sol";
+import {UpgradeableBeacon} from "@openzeppelin-contracts-5.6.0/proxy/beacon/UpgradeableBeacon.sol";
 
 /// @title OnChainLabBeacon
 /// @notice Beacon controlling the active implementation for all OnChainLab

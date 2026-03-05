@@ -12,7 +12,7 @@ import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 import {MockUpgradedOnChainLab} from "./mock/MockUpgradedOnChainLab.sol";
 import {MockCallContract} from "./mock/MockCallContract.sol";
-import {UpgradeableBeacon} from "@openzeppelin-contracts-5.5.0/proxy/beacon/UpgradeableBeacon.sol";
+import {UpgradeableBeacon} from "@openzeppelin-contracts-5.6.0/proxy/beacon/UpgradeableBeacon.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 

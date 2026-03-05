@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity ^0.8.33;
 
-import {PackedUserOperation} from "@openzeppelin-contracts-5.5.0/interfaces/draft-IERC4337.sol";
+import {PackedUserOperation} from "@openzeppelin-contracts-5.6.0/interfaces/draft-IERC4337.sol";
 
 interface IAccountExecute {
     /**

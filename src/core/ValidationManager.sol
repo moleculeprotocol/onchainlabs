@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.33;
 
-import {EIP712} from "@openzeppelin-contracts-5.5.0/utils/cryptography/EIP712.sol";
+import {EIP712} from "@openzeppelin-contracts-5.6.0/utils/cryptography/EIP712.sol";
 import {IValidator} from "src/interfaces/IERC7579Modules.sol";
 import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {ExecutorManager} from "src/core/ExecutorManager.sol";
