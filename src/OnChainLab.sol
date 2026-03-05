@@ -76,11 +76,9 @@ contract OnChainLab is
     ///      It ensures the account can only be initialized by the factory that deployed it.
     address public immutable FACTORY;
 
-    /// @notice The chain ID where this account was deployed
-    ///      It ensures the account only resolves ownership on the chain where it was deployed,
-    ///      preventing cross-chain misuse such as replay attacks
-    /// @dev If the account is queried on a different chain, the owner() function will return address(0)
-    uint256 immutable DEPLOYMENT_CHAIN_ID = block.chainid;
+    /// @notice This is the canonical chain id for the TBA account creation.
+    /// @dev It is set to 1 across all chains, indicating that mainnet is the canonical chain.
+    uint256 immutable CANONICAL_CHAIN_ID = 1;
 
     /// @notice Default root validator id used during initialization.
     /// @dev This root validator is the default validator that is used to validate the user operations
@@ -650,7 +648,7 @@ contract OnChainLab is
     ///      - No separate key management or migration needed
     function owner() public view virtual returns (address) {
         (uint256 chainId, address tokenContract, uint256 tokenId) = token();
-        if (chainId != DEPLOYMENT_CHAIN_ID) return address(0);
+        if (chainId != CANONICAL_CHAIN_ID) return address(0);
 
         return IERC721(tokenContract).ownerOf(tokenId);
     }

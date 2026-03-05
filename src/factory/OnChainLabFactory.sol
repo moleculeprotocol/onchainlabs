@@ -29,6 +29,7 @@ contract OnChainLabFactory {
     address public immutable ERC7484_REGISTRY; // This is the module registry contract that will be used to check if modules are approved by the MoleculeRegistryAttestor address.
     address public immutable MOLECULE_REGISTRY_ATTESTOR; // This is the address that will be used to approve modules to the ERC7484registry.
     address public immutable LAB_NFT_CONTRACT; // This is the address of the LabNFT contract that will be used to mint the LabNFT.
+    uint256 immutable CANONICAL_CHAIN_ID = 1; // This is the canonical chain id for the TBA account creation. It is set to 1 across all chains, indicating that mainnet is the canonical chain.
 
     // ============================================================================
     // EVENTS
@@ -148,7 +149,7 @@ contract OnChainLabFactory {
     {
         // This deploys a new account, which is an 1167 minimal proxy that points to the router contract.
         // During the deployment of the minimal proxy, the router address is embedded in the bytecode.
-        address account = ERC6551_REGISTRY.createAccount(ROUTER, salt, block.chainid, tokenContract, tokenId);
+        address account = ERC6551_REGISTRY.createAccount(ROUTER, salt, CANONICAL_CHAIN_ID, tokenContract, tokenId);
 
         // Cast the account as our OnChainLab so we can check if it's already initialized.
         // This makes the factory idempotent - multiple calls with same params return same address

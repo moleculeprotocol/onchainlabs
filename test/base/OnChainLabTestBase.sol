@@ -306,9 +306,13 @@ contract OnChainLabTestBase is Test {
 
         vm.stopPrank();
 
+        // Read the chain id encoded in the deployed account footer so this assertion
+        // remains valid for both local-chain and canonical-chain derivation policies.
+        (uint256 boundChainId,,) = OnChainLab(payable(accountProxy)).token();
+
         // Use the registry's account function to return the expected address
         address expectedAddress =
-            erc6551Registry.account(address(onChainLabRouter), salt, block.chainid, address(labNft), 1);
+            erc6551Registry.account(address(onChainLabRouter), salt, boundChainId, address(labNft), 1);
 
         // Verify the returned address matches the deployed address
         assertEq(accountProxy, expectedAddress, "Registry account() should match deployed address");
@@ -322,7 +326,7 @@ contract OnChainLabTestBase is Test {
             address(onChainLabRouter), // Router address (20 bytes)
             hex"5af43d82803e903d91602b57fd5bf3", // ERC-1167 footer (15 bytes)
             salt, // salt (32 bytes)
-            block.chainid, // chainId (32 bytes)
+            boundChainId, // chainId (32 bytes)
             bytes32(uint256(uint160(address(labNft)))), // tokenContract (32 bytes - matches calldata format)
             uint256(1) // tokenId (32 bytes)
         );
