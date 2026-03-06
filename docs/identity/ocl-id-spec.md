@@ -43,13 +43,7 @@ In short:
 - `oclId` is immutable once derived.
 - No secondary identity abstraction exists in this specification.
 
-### 4.2 Assignment Timing
-
-- OCL identity MUST be derived and assigned deterministically during OCL creation in the same transaction/process that creates the canonical account primitive.
-- A second registration transaction MUST NOT be required.
-- Identity existence is defined by canonical account deployment/existence for the ecosystem.
-
-### 4.3 Ecosystem Scope
+### 4.2 Ecosystem Scope
 
 - OCL identity is ecosystem-scoped, not chain-scoped.
 - Chain namespace MUST NOT be included in identity derivation.
@@ -328,7 +322,7 @@ Operational note:
 - The current repository factory passes `CANONICAL_CHAIN_ID=1` into registry creation.
 - Production systems requiring one OCL identity across EVM chains MUST enforce canonical chain-id input consistently at deployment/creation time.
 
-### 12.5 New-Chain Deployment Verification Checklist
+### 12.4 New-Chain Deployment Verification Checklist
 
 Before treating a newly supported EVM chain as identity-compatible with existing deployments, operators MUST verify at minimum:
 
@@ -339,7 +333,7 @@ Before treating a newly supported EVM chain as identity-compatible with existing
 5. Deterministic address parity checks pass against a reference chain for representative fixtures.
 6. Cross-chain ownership resolution path (Section 14.4) is active and verified before enabling authorization-sensitive flows.
 
-### 12.4 Beacon and Implementation Topology Constraints
+### 12.5 Beacon and Implementation Topology Constraints
 
 The following affect account behavior and upgrade topology; they are operationally critical and SHOULD be treated as deployment invariants even when they do not directly enter the `CREATE2` preimage.
 
@@ -351,7 +345,8 @@ The following affect account behavior and upgrade topology; they are operational
   - Why it matters: changes runtime account semantics, authorization, and security model.
   - Address impact: no direct `CREATE2` impact unless deployment topology changes inputs above.
 
-An `oclId` is valid only if the canonical account primitive was deployed via the protocol-defined deterministic mechanism. Implementations MUST NOT treat arbitrary externally deployed lookalike accounts as identity-authoritative.
+An `oclId` is valid if it is derived from the protocol-defined deterministic canonical account derivation inputs/mechanism. Implementations MUST NOT treat arbitrary externally deployed lookalike accounts as identity-authoritative.
+Canonical account deployment/finality determines activation and authorization safety, not whether the `oclId` value is derivable.
 
 ## 13. Offchain Data Model and Database Rules
 
@@ -378,8 +373,8 @@ An `oclId` is valid only if the canonical account primitive was deployed via the
 ### 14.1 Registration and Claiming
 
 - No separate registration step exists.
-- No pre-claim attack exists in this model because identity derives from canonical deployed account primitives.
-- Identity existence is tied to canonical account deployment/existence.
+- No pre-claim attack exists in this model because identity derivation is deterministic from canonical account primitive bytes and does not require first-writer registration.
+- Identity existence is defined by deterministic derivability from canonical account primitive bytes.
 
 ### 14.2 Cryptographic Assumptions
 
@@ -390,7 +385,8 @@ An `oclId` is valid only if the canonical account primitive was deployed via the
 
 - Systems SHOULD apply ecosystem-appropriate confirmation/finality thresholds before treating new identities as final.
 - Reorg handling MUST treat identity observations as provisional until finality policy is satisfied.
-- Once canonical account existence is finalized, derived `oclId` is deterministic and immutable.
+- Derived `oclId` is deterministic and immutable from canonical primitive bytes.
+- Finalized canonical account existence establishes production-safe activation/observation, especially for authorization-sensitive flows.
 
 ### 14.4 Canonical Ownership Resolution Across Chains
 
