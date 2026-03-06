@@ -7,7 +7,6 @@ import {OnChainLabBeacon} from "src/core/OnChainLabBeacon.sol";
 import {OnChainLabRouter} from "src/core/OnChainLabRouter.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
-import {ValidationId} from "src/types/Types.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 import {IERC721} from "@openzeppelin-contracts-5.6.0/interfaces/IERC721.sol";
@@ -41,15 +40,6 @@ contract OnChainLabFactory {
     IOclDerivationConfig public derivationConfig;
 
     // ============================================================================
-    // EVENTS
-    // ============================================================================
-
-    /// @notice Emitted when rootValidator() call fails unexpectedly during idempotency check
-    /// @dev This should never happen in normal operation - if it does, it indicates a serious issue
-    ///      with the account contract or router/beacon configuration
-    event UnexpectedRootValidatorCheckFailure(address indexed account);
-
-    // ============================================================================
     // ERRORS
     // ============================================================================
 
@@ -60,7 +50,6 @@ contract OnChainLabFactory {
     error EntryPointNotDeployed();
     error InvalidBeaconOwner();
     error OclIdMismatch(bytes32 expected, bytes32 actual);
-    error CanonicalAccountMismatch(address expected, address actual);
     error DerivationConfigNotSet();
     error FactoryNotAuthorizedByDerivationConfig(address expectedFactory, address actualFactory);
     error DerivationConfigRouterMismatch(address expectedRouter, address actualRouter);
@@ -213,9 +202,6 @@ contract OnChainLabFactory {
         // During the deployment of the minimal proxy, the router address is embedded in the bytecode.
         address account = registry.createAccount(router, canonicalSalt, canonicalChainId, labNftContract, tokenId);
 
-        address expectedCanonical = config.accountOf(tokenId);
-        if (expectedCanonical != account) revert CanonicalAccountMismatch(expectedCanonical, account);
-
         // Cast the account as our OnChainLab so we can check if it's already initialized.
         // This makes the factory idempotent - multiple calls with same params return same address
         // and don't fail if the account is already initialized.
@@ -238,8 +224,8 @@ contract OnChainLabFactory {
         if (address(config) == address(0)) revert DerivationConfigNotSet();
     }
 
-    /// @notice Internal initializer with idempotency and safety checks.
-    /// @dev All initialization flows should go through this function to ensure consistent behavior.
+    /// @notice Internal initializer with idempotent behavior.
+    /// @dev Optimized for the first-create path: attempt initialize directly and tolerate AlreadyInitialized.
     function _initializeAccount(OnChainLab accountContract) internal {
         // Use encodePacked for the account address so exactly 20 bytes are produced.
         // RootValidator.onInstall() reads the first 20 bytes as the account address.
@@ -249,46 +235,17 @@ contract OnChainLabFactory {
         attesters[0] = MOLECULE_REGISTRY_ATTESTOR;
         uint8 threshold = 1;
 
-        // Check if rootValidator is set (non-zero means initialized)
-        // We query rootValidator() which returns ValidationId (bytes21)
-        // If it's zero, the account is not initialized yet
-        try accountContract.rootValidator() returns (ValidationId rootValidatorId) {
-            // If rootValidator is non-zero, account is already initialized - skip initialization
-            if (ValidationId.unwrap(rootValidatorId) != bytes21(0)) {
-                return;
-            }
-            // Account is not initialized - proceed to initialize below (no try/catch needed
-            // since we know it's not initialized, any revert is a real error)
-        } catch {
-            // If rootValidator() call fails (shouldn't happen, but handle gracefully)
-            // This could indicate a serious problem with the account contract or router/beacon configuration
-            // Emit event for monitoring/debugging purposes
-            emit UnexpectedRootValidatorCheckFailure(address(accountContract));
-            // We don't know if the account is initialized, so attempt initialization
-            // and catch AlreadyInitialized to maintain idempotency
-            try accountContract.initialize(ERC7484_REGISTRY, attesters, threshold, validatorData) {
-            // Initialization succeeded - account was not initialized
-            }
-            catch (bytes memory reason) {
-                // Check if the revert was due to AlreadyInitialized error
-                bytes4 alreadyInitializedSelector = OnChainLab.AlreadyInitialized.selector;
-                // forge-lint: disable-next-line(unsafe-typecast)
-                bytes4 errorSelector = bytes4(reason);
-
-                // If it's AlreadyInitialized, that's fine - account is already initialized (idempotent)
-                // Otherwise, rethrow the error as it indicates a real problem
-                if (errorSelector != alreadyInitializedSelector) {
-                    assembly {
-                        revert(add(32, reason), mload(reason))
-                    }
+        // Try initialize immediately; if it was already initialized, keep idempotent behavior.
+        try accountContract.initialize(ERC7484_REGISTRY, attesters, threshold, validatorData) {}
+        catch (bytes memory reason) {
+            bytes4 alreadyInitializedSelector = OnChainLab.AlreadyInitialized.selector;
+            // forge-lint: disable-next-line(unsafe-typecast)
+            bytes4 errorSelector = bytes4(reason);
+            if (errorSelector != alreadyInitializedSelector) {
+                assembly {
+                    revert(add(32, reason), mload(reason))
                 }
-                // AlreadyInitialized - account was already initialized, which is fine for idempotency
             }
-            return;
         }
-
-        // Account is not initialized, so initialize it now
-        // No try/catch needed here since we verified it's not initialized above
-        accountContract.initialize(ERC7484_REGISTRY, attesters, threshold, validatorData);
     }
 }

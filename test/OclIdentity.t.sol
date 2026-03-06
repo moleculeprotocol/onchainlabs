@@ -127,6 +127,42 @@ contract OclIdentityTest is OnChainLabTestBase {
         assertTrue(foundFromLabNft, "expected identity event emitted by LabNFT");
     }
 
+    /// @notice Validates full canonical identity event payload emitted by LabNFT.
+    /// @dev Asserts account, oclId, tokenId, salt, and canonical chain id are all exact.
+    function test_MintAndCreateAccount_EmitsIdentityEvent_WithCanonicalPayload() public {
+        vm.recordLogs();
+        vm.prank(user1);
+        (address account, uint256 tokenId) = onChainLabFactory.mintAndCreateAccount(user1);
+
+        bytes32 expectedSig = keccak256("OclIdentityCreated(address,bytes32,uint256,bytes32,uint256)");
+        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account);
+        bytes32 expectedSalt = OclIdLib.deriveCanonicalSalt(address(labNft), tokenId);
+        uint256 expectedCanonicalChainId = oclDerivationConfig.CANONICAL_CHAIN_ID();
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bool found = false;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter != address(labNft) || logs[i].topics.length != 4 || logs[i].topics[0] != expectedSig) {
+                continue;
+            }
+
+            address loggedAccount = address(uint160(uint256(logs[i].topics[1])));
+            bytes32 loggedOclId = logs[i].topics[2];
+            uint256 loggedTokenId = uint256(logs[i].topics[3]);
+            (bytes32 loggedSalt, uint256 loggedCanonicalChainId) = abi.decode(logs[i].data, (bytes32, uint256));
+
+            assertEq(loggedAccount, account, "identity event account mismatch");
+            assertEq(loggedOclId, expectedOclId, "identity event oclId mismatch");
+            assertEq(loggedTokenId, tokenId, "identity event tokenId mismatch");
+            assertEq(loggedSalt, expectedSalt, "identity event salt mismatch");
+            assertEq(loggedCanonicalChainId, expectedCanonicalChainId, "identity event canonical chain id mismatch");
+            found = true;
+            break;
+        }
+
+        assertTrue(found, "expected canonical identity event from LabNFT");
+    }
+
     /// @notice Repeated createAccount calls should not duplicate identity events.
     function test_CreateAccount_Idempotent_NoDuplicateIdentityEvent() public {
         vm.prank(user1);

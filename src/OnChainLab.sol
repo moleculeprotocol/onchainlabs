@@ -99,10 +99,6 @@ contract OnChainLab is
     /// @dev The state is public, making it easy for external contracts to query and verify the account's state
     uint256 public state;
 
-    /// @notice Canonical OCL identity derived from this account address.
-    /// @dev Set once during initialization and never changed afterwards.
-    bytes32 public oclId;
-
     // ============================================================================
     // ERRORS
     // ============================================================================
@@ -206,7 +202,6 @@ contract OnChainLab is
         if (ValidationId.unwrap(vs.rootValidator) != bytes21(0)) {
             revert AlreadyInitialized();
         }
-        oclId = OclIdLib.deriveEvmOclId(address(this));
         // Extract the type of the root validator
         ValidationType vType = ValidatorLib.getType(DEFAULT_ROOT_VALIDATOR);
         // Check if the type is valid
@@ -623,6 +618,12 @@ contract OnChainLab is
     // ============================================================================
     // PUBLIC FUNCTIONS
     // ============================================================================
+
+    /// @notice Returns the canonical OCL identity derived from this account address.
+    /// @dev Computed on read to avoid persistent storage writes during initialization.
+    function oclId() public view returns (bytes32) {
+        return OclIdLib.deriveEvmOclId(address(this));
+    }
 
     /// @notice Returns the address that is authorized to sign transactions for this account
     /// @dev Returns the current NFT owner; ownership is dynamic and follows LabNft token ownership
