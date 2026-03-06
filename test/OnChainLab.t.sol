@@ -158,16 +158,16 @@ contract OnChainLabTest is OnChainLabTestBase {
         bytes32 salt = bytes32(0);
         uint256 tokenId = 0;
 
-        vm.startPrank(deployer);
-        address account1 = onChainLabFactory.createAccount(address(labNft), tokenId, salt);
+        vm.startPrank(user1);
+        address account1 = onChainLabFactory.createAccount(tokenId);
         vm.stopPrank();
 
-        vm.startPrank(deployer);
-        address account2 = onChainLabFactory.createAccount(address(labNft), tokenId, salt);
+        vm.startPrank(user1);
+        address account2 = onChainLabFactory.createAccount(tokenId);
         vm.stopPrank();
 
-        vm.startPrank(deployer);
-        address account3 = onChainLabFactory.createAccount(address(labNft), tokenId, salt);
+        vm.startPrank(user1);
+        address account3 = onChainLabFactory.createAccount(tokenId);
         vm.stopPrank();
 
         assertEq(account1, account2, "Second call should return same address as first");

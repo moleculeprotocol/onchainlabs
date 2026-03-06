@@ -2,7 +2,7 @@
 pragma solidity ^0.8.33;
 
 import {Test} from "forge-std-1.12.0/src/Test.sol";
-import {Vm} from "forge-std-1.12.0/src/Vm.sol";
+import {Vm, VmSafe} from "forge-std-1.12.0/src/Vm.sol";
 import {console2} from "forge-std-1.12.0/src/console2.sol";
 
 import {OnChainLab} from "src/OnChainLab.sol";
@@ -18,6 +18,7 @@ import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
 import {OnChainLabRouter} from "src/core/OnChainLabRouter.sol";
 import {OnChainLabBeacon} from "src/core/OnChainLabBeacon.sol";
+import {OclDerivationConfig} from "src/core/OclDerivationConfig.sol";
 import {ERC1271_MAGICVALUE, ERC1271_INVALID, MODULE_TYPE_EXECUTOR, MODULE_TYPE_FALLBACK} from "src/types/Constants.sol";
 import {ExecMode, CallType} from "src/types/Types.sol";
 import {CALLTYPE_SINGLE, CALLTYPE_DELEGATECALL} from "src/types/Constants.sol";
@@ -27,6 +28,7 @@ import {SelectorManager} from "src/core/SelectorManager.sol";
 import {ValidationManager} from "src/core/ValidationManager.sol";
 import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {MockFallback} from "../mock/MockFallback.sol";
 import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
@@ -48,6 +50,7 @@ contract OnChainLabTestBase is Test {
     OnChainLabFactory public onChainLabFactory;
     OnChainLabRouter public onChainLabRouter;
     OnChainLabBeacon public onChainLabBeacon;
+    OclDerivationConfig public oclDerivationConfig;
 
     address public deployer;
     address public user1;
@@ -91,7 +94,15 @@ contract OnChainLabTestBase is Test {
     /// @param tokenId The token ID to bind the account to
     /// @return The address of the created account
     function _createAccount(bytes32 salt, uint256 tokenId) internal virtual returns (address) {
-        return onChainLabFactory.createAccount(address(labNft), tokenId, salt);
+        salt; // silence unused param to preserve helper compatibility in existing tests
+        // Factory account creation is owner-gated.
+        // If no prank is active, impersonate token owner for this call.
+        address tokenOwner = labNft.ownerOf(tokenId);
+        (VmSafe.CallerMode callerMode,,) = vm.readCallers();
+        if (callerMode == VmSafe.CallerMode.None) {
+            vm.prank(tokenOwner);
+        }
+        return onChainLabFactory.createAccount(tokenId);
     }
 
     /// @notice Virtual method to re-run initialization checks on an account.
@@ -125,8 +136,9 @@ contract OnChainLabTestBase is Test {
     /// @return account The created or existing account address.
     /// @return tokenId The tokenId that was minted and bound to the account.
     function _mintAndCreateAccount(address to, bytes32 salt) internal returns (address account, uint256 tokenId) {
+        salt; // silence unused param to preserve helper compatibility in existing tests
         // Call the factory helper so minting and account creation are atomic for the caller.
-        (account, tokenId) = onChainLabFactory.mintAndCreateAccount(to, salt);
+        (account, tokenId) = onChainLabFactory.mintAndCreateAccount(to);
     }
 
     /// @notice Attests a module in the ERC7484 registry using the trusted attester.
@@ -168,6 +180,12 @@ contract OnChainLabTestBase is Test {
         onChainLabBeacon = OnChainLabBeacon(onChainLabFactory.BEACON());
         onChainLabRouter = OnChainLabRouter(payable(onChainLabFactory.ROUTER()));
         onChainLabImplementation = OnChainLab(payable(onChainLabFactory.IMPLEMENTATION()));
+        oclDerivationConfig = new OclDerivationConfig(
+            address(erc6551Registry), address(onChainLabRouter), address(labNft), deployer
+        );
+        oclDerivationConfig.setFactory(address(onChainLabFactory));
+        labNft.setDerivationConfig(address(oclDerivationConfig));
+        onChainLabFactory.setDerivationConfig(address(oclDerivationConfig));
     }
 
     /// @notice Helper to create a PackedUserOperation struct
@@ -297,11 +315,15 @@ contract OnChainLabTestBase is Test {
     ///         Also reconstructs the minimal proxy initcode and validates CREATE2 derivation logic.
     /// @dev Ensures correct address computation for the router-based account deployment flow.
     function test_checkDeploymentAddressIsCorrect() public virtual {
-        vm.startPrank(deployer);
+        vm.startPrank(user1);
+
+        // Mint tokenIds 0 and 1 so owner-gated account creation for tokenId 1 is valid.
+        labNft.mint(user1);
+        labNft.mint(user1);
 
         // First, create the TBA through the factory.
         // The registry deploys an EIP-1167 proxy with the router as the implementation target.
-        bytes32 salt = bytes32(0);
+        bytes32 salt = OclIdLib.deriveCanonicalSalt(address(labNft), 1);
         accountProxy = _createAccount(salt, 1);
 
         vm.stopPrank();
@@ -565,18 +587,17 @@ contract OnChainLabTestBase is Test {
     function test_TransferNFTAndOwnership() public {
         address user2 = makeAddr("user2");
 
-        // Create the TBA using user1
+        // Mint the NFT first so owner-gated account creation is valid.
         vm.startPrank(user1);
+        labNft.mint(user1);
 
+        // Create the TBA using user1
         bytes32 salt = bytes32(0);
         accountProxy = _createAccount(salt, 0);
 
         // Check the initial state of the OnChainLab
         uint256 initialState = OnChainLab(payable(accountProxy)).state();
         assertEq(initialState, 0, "Initial state should be 0");
-
-        // Mint the NFT to be registered with the OnChainLab
-        labNft.mint(user1);
 
         // Check the owner of the NFT is indeed user1
         assertEq(labNft.ownerOf(0), user1, "NFT owner should be user1");

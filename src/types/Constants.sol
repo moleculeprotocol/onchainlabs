@@ -55,3 +55,8 @@ uint256 constant MODULE_TYPE_SIGNER = 6;
 
 // Validation nonce invalidation policy
 uint32 constant MAX_NONCE_INCREMENT_SIZE = 10;
+
+// --- OCL identity constants ---
+uint256 constant CANONICAL_CHAIN_ID = 1;
+bytes constant OCL_ID_EVM_PREFIX = "OCL:1|evm|";
+bytes32 constant OCL_CANONICAL_SALT_DOMAIN = keccak256("OCL:1|evm|canonical-salt:v1");

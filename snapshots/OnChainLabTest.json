@@ -1,11 +1,11 @@
 {
-  "AccountCreation": "268126",
-  "AccountCreationAndInit": "268137",
-  "AccountInitialization": "4379",
-  "DirectExecute": "61947",
-  "OwnerCall": "4132",
-  "RootValidatorCall": "3806",
-  "RouterOwnerCall": "4138",
-  "StateCall": "5722",
-  "UserOpExecution": "120323"
+  "AccountCreation": "342210",
+  "AccountCreationAndInit": "342221",
+  "AccountInitialization": "4486",
+  "DirectExecute": "61975",
+  "OwnerCall": "4160",
+  "RootValidatorCall": "3829",
+  "RouterOwnerCall": "4166",
+  "StateCall": "5744",
+  "UserOpExecution": "120351"
 }

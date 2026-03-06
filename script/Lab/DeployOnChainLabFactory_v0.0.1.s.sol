@@ -15,6 +15,7 @@ pragma solidity ^0.8.33;
 import {Script, console2} from "forge-std-1.12.0/src/Script.sol";
 import {stdJson} from "forge-std-1.12.0/src/StdJson.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
+import {OclDerivationConfig} from "src/core/OclDerivationConfig.sol";
 
 contract DeployFactory is Script {
     using stdJson for string;
@@ -36,6 +37,7 @@ contract DeployFactory is Script {
         address erc7484RegistryAddress = json.readAddress(".erc7484_registry");
         address labNftAddress = json.readAddress(".lab_nft");
         address rootValidatorAddress = json.readAddress(".root_validator");
+        address derivationConfigAddress = json.readAddress(".ocl_derivation_config");
 
         require(entryPoint != address(0), "EntryPoint missing");
         require(moleculeRegistryAttestor != address(0), "Molecule attestor missing");
@@ -50,6 +52,7 @@ contract DeployFactory is Script {
         require(erc7484RegistryAddress.code.length > 0, "ERC7484Registry not deployed");
         require(labNftAddress.code.length > 0, "LabNFT not deployed");
         require(rootValidatorAddress.code.length > 0, "RootValidator not deployed");
+        require(derivationConfigAddress.code.length > 0, "Derivation config not deployed");
 
         // Begin broadcasting transactions with the deployer key.
         vm.startBroadcast(deployerKey);
@@ -64,6 +67,8 @@ contract DeployFactory is Script {
             rootValidatorAddress,
             beaconOwner
         );
+        OclDerivationConfig(derivationConfigAddress).setFactory(address(onChainLabFactory));
+        onChainLabFactory.setDerivationConfig(derivationConfigAddress);
 
         // Stop broadcasting and print summary for visibility.
         vm.stopBroadcast();

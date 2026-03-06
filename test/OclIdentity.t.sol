@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.33;
+
+import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
+import {Vm} from "forge-std-1.12.0/src/Vm.sol";
+import {OnChainLab} from "src/OnChainLab.sol";
+import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
+import {LabNFT} from "src/NFT/LabNFT721A.sol";
+import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
+
+/// @notice Lightweight mock used to simulate structurally invalid derivation config wiring.
+contract MockDerivationConfig is IOclDerivationConfig {
+    address internal _registry;
+    address internal _router;
+    address internal _labNft;
+    uint256 internal _canonicalChainId;
+    address public factory;
+    address internal _account;
+
+    constructor(
+        address registry_,
+        address router_,
+        address labNft_,
+        uint256 canonicalChainId_,
+        address factory_,
+        address account_
+    ) {
+        _registry = registry_;
+        _router = router_;
+        _labNft = labNft_;
+        _canonicalChainId = canonicalChainId_;
+        factory = factory_;
+        _account = account_;
+    }
+
+    function REGISTRY() external view returns (address) {
+        return _registry;
+    }
+
+    function ROUTER() external view returns (address) {
+        return _router;
+    }
+
+    function LAB_NFT() external view returns (address) {
+        return _labNft;
+    }
+
+    function CANONICAL_CHAIN_ID() external view returns (uint256) {
+        return _canonicalChainId;
+    }
+
+    function accountOf(uint256) external view returns (address account) {
+        return _account;
+    }
+}
+
+contract OclIdentityTest is OnChainLabTestBase {
+    /// @notice Mirror of the factory event to assert canonical identity emissions.
+    /// @dev Declared locally so `expectEmit` can match fields without importing the factory type.
+    event OclIdentityCreated(
+        address indexed account, bytes32 indexed oclId, uint256 indexed tokenId, bytes32 salt, uint256 canonicalChainId
+    );
+
+    /// @notice Verifies EVM OCL derivation matches the spec's reproducible vector.
+    /// @dev Guards against accidental preimage/encoding drift in the derivation library.
+    function test_DeriveOclIdFromTba_MatchesSpecVector() public pure {
+        // Use the address fixture defined in the spec for cross-language reproducibility.
+        bytes32 actual = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
+        bytes32 expected = 0x3272c764563ad4a923b16d643ac3f58930c4df48637ee0edd5690a0767d10384;
+        assertEq(actual, expected, "spec vector mismatch");
+    }
+
+    /// @notice Ensures mint+create initializes and persists identity in the account.
+    /// @dev Also checks the factory lookup helpers return the same canonical account/oclId.
+    function test_MintAndCreateAccount_SetsOnchainOclId() public {
+        // Execute the one-transaction canonical flow.
+        vm.prank(user1);
+        (address account, uint256 tokenId) = onChainLabFactory.mintAndCreateAccount(user1);
+
+        // oclId must be derived from the canonical account primitive (account address).
+        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account);
+        assertEq(OnChainLab(payable(account)).oclId(), expectedOclId, "account oclId mismatch");
+        assertEq(onChainLabFactory.accountOfToken(tokenId), account, "factory account lookup mismatch");
+        assertEq(onChainLabFactory.oclIdOfToken(tokenId), expectedOclId, "factory oclId lookup mismatch");
+    }
+
+    /// @notice Validates one canonical account per token under deterministic derivation.
+    /// @dev The NFT's compute-only `accountOf` must match factory and derivation config outputs.
+    function test_LabNft_AccountOf_ComputedFromConfig() public {
+        // Mint first, then create via canonical token-based path.
+        vm.prank(user1);
+        uint256 tokenId = labNft.mint(user1);
+
+        address expectedAccount = onChainLabFactory.accountOfToken(tokenId);
+        assertEq(labNft.accountOf(tokenId), expectedAccount, "lab nft account derivation mismatch");
+        assertEq(oclDerivationConfig.accountOf(tokenId), expectedAccount, "config account derivation mismatch");
+    }
+
+    /// @notice Validates NFT compute-only oclId output matches spec derivation over canonical account.
+    function test_LabNft_OclIdOf_ComputedFromDerivedAccount() public {
+        vm.prank(user1);
+        uint256 tokenId = labNft.mint(user1);
+
+        address account = onChainLabFactory.accountOfToken(tokenId);
+        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account);
+        assertEq(labNft.oclIdOf(tokenId), expectedOclId, "lab nft oclId derivation mismatch");
+    }
+
+    /// @notice Asserts canonical identity is emitted by LabNFT (single source for indexers).
+    /// @dev The event should be emitted on mint+create and the emitter must be the LabNFT contract.
+    function test_MintAndCreateAccount_EmitsIdentityEvent_FromLabNftOnly() public {
+        vm.recordLogs();
+        vm.prank(user1);
+        onChainLabFactory.mintAndCreateAccount(user1);
+
+        bytes32 eventSig = keccak256("OclIdentityCreated(address,bytes32,uint256,bytes32,uint256)");
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bool foundFromLabNft = false;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics.length == 0 || logs[i].topics[0] != eventSig) continue;
+            if (logs[i].emitter == address(labNft)) {
+                foundFromLabNft = true;
+                break;
+            }
+        }
+        assertTrue(foundFromLabNft, "expected identity event emitted by LabNFT");
+    }
+
+    /// @notice Repeated createAccount calls should not duplicate identity events.
+    function test_CreateAccount_Idempotent_NoDuplicateIdentityEvent() public {
+        vm.prank(user1);
+        uint256 tokenId = labNft.mint(user1);
+
+        vm.recordLogs();
+        vm.prank(user1);
+        onChainLabFactory.createAccount(tokenId);
+        vm.prank(user1);
+        onChainLabFactory.createAccount(tokenId);
+
+        bytes32 eventSig = keccak256("OclIdentityCreated(address,bytes32,uint256,bytes32,uint256)");
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 eventCount = 0;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics.length == 0 || logs[i].topics[0] != eventSig) continue;
+            if (logs[i].emitter == address(labNft)) {
+                eventCount++;
+            }
+        }
+        assertEq(eventCount, 1, "identity event must be emitted once");
+    }
+
+    /// @notice Ensures only the currently authorized factory can notify identity creation.
+    function test_RevertWhen_UnauthorizedFactoryCallsIdentityNotification() public {
+        vm.prank(user1);
+        uint256 tokenId = labNft.mint(user1);
+
+        vm.expectRevert(LabNFT.InvalidFactory.selector);
+        vm.prank(user1);
+        labNft.notifyIdentityCreated(tokenId);
+    }
+
+    /// @notice LabNFT derivation config is set-once to prevent identity-surface drift.
+    function test_RevertWhen_SetDerivationConfigTwice() public {
+        vm.expectRevert(LabNFT.DerivationConfigAlreadySet.selector);
+        vm.prank(deployer);
+        labNft.setDerivationConfig(address(oclDerivationConfig));
+    }
+
+    /// @notice Factory createAccount is owner-gated for the bound LabNFT token.
+    function test_RevertWhen_NonOwnerCallsCreateAccount() public {
+        vm.prank(user1);
+        uint256 tokenId = labNft.mint(user1);
+        address user2 = makeAddr("user2");
+
+        vm.expectRevert(abi.encodeWithSelector(OnChainLabFactory.UnauthorizedCreateAccountCaller.selector, user1, user2));
+        vm.prank(user2);
+        onChainLabFactory.createAccount(tokenId);
+    }
+
+    /// @notice Factory createAccount must revert for non-existent token ids.
+    function test_RevertWhen_CreateAccountBeforeMint() public {
+        vm.expectRevert();
+        vm.prank(user1);
+        onChainLabFactory.createAccount(0);
+    }
+
+    /// @notice Rotating authorized factory must not alter deterministic account/oclId derivation.
+    function test_FactoryRotation_UpdatesCanonicalCreatorWithoutIdentityDrift() public {
+        vm.prank(user1);
+        uint256 tokenId = labNft.mint(user1);
+
+        address accountBefore = labNft.accountOf(tokenId);
+        bytes32 oclIdBefore = labNft.oclIdOf(tokenId);
+
+        // Rotate the currently authorized factory away from the deployed factory.
+        vm.prank(deployer);
+        oclDerivationConfig.setFactory(deployer);
+
+        // Deterministic identity views must remain unchanged.
+        assertEq(labNft.accountOf(tokenId), accountBefore, "account drift after factory rotation");
+        assertEq(labNft.oclIdOf(tokenId), oclIdBefore, "oclId drift after factory rotation");
+
+        // Old factory can no longer notify identity creation.
+        vm.expectRevert(LabNFT.InvalidFactory.selector);
+        vm.prank(address(onChainLabFactory));
+        labNft.notifyIdentityCreated(tokenId);
+
+        // Newly authorized factory actor can notify once.
+        vm.prank(deployer);
+        labNft.notifyIdentityCreated(tokenId);
+    }
+
+    /// @notice Factory must fail fast if LabNFT derivation config is not wired.
+    function test_RevertWhen_CreateAccountWithMissingDerivationConfig() public {
+        // Deploy an isolated LabNFT + factory pair but intentionally do not wire derivationConfig.
+        vm.startPrank(deployer);
+        LabNFT unconfiguredLabNft = new LabNFT();
+        OnChainLabFactory unconfiguredFactory = new OnChainLabFactory(
+            address(erc6551Registry),
+            address(erc7484registry),
+            address(unconfiguredLabNft),
+            moleculeRegistryAttestor,
+            address(entryPoint),
+            address(rootValidator),
+            deployer
+        );
+        vm.stopPrank();
+
+        // Mint a token so createAccount reaches the explicit DerivationConfigNotSet check.
+        vm.prank(user1);
+        uint256 tokenId = unconfiguredLabNft.mint(user1);
+
+        vm.expectRevert(OnChainLabFactory.DerivationConfigNotSet.selector);
+        vm.prank(user1);
+        unconfiguredFactory.createAccount(tokenId);
+    }
+
+    /// @notice Mint+create should also fail fast when derivation config is not wired.
+    function test_RevertWhen_MintAndCreateAccountWithMissingDerivationConfig() public {
+        // Deploy an isolated LabNFT + factory pair but intentionally do not wire derivationConfig.
+        vm.startPrank(deployer);
+        LabNFT unconfiguredLabNft = new LabNFT();
+        OnChainLabFactory unconfiguredFactory = new OnChainLabFactory(
+            address(erc6551Registry),
+            address(erc7484registry),
+            address(unconfiguredLabNft),
+            moleculeRegistryAttestor,
+            address(entryPoint),
+            address(rootValidator),
+            deployer
+        );
+        vm.stopPrank();
+
+        vm.expectRevert(OnChainLabFactory.DerivationConfigNotSet.selector);
+        vm.prank(user1);
+        unconfiguredFactory.mintAndCreateAccount(user1);
+    }
+
+    /// @notice Factory rejects derivation configs whose router does not match this factory's router.
+    function test_RevertWhen_DerivationConfigRouterMismatch() public {
+        vm.startPrank(deployer);
+        LabNFT isolatedLabNft = new LabNFT();
+        OnChainLabFactory isolatedFactory = new OnChainLabFactory(
+            address(erc6551Registry),
+            address(erc7484registry),
+            address(isolatedLabNft),
+            moleculeRegistryAttestor,
+            address(entryPoint),
+            address(rootValidator),
+            deployer
+        );
+        MockDerivationConfig badConfig = new MockDerivationConfig(
+            address(0xBEEF), // intentionally wrong registry
+            address(0xCAFE), // intentionally wrong router
+            address(isolatedLabNft),
+            1,
+            address(isolatedFactory),
+            address(0)
+        );
+        isolatedLabNft.setDerivationConfig(address(badConfig));
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                OnChainLabFactory.DerivationConfigRouterMismatch.selector, isolatedFactory.ROUTER(), address(0xCAFE)
+            )
+        );
+        isolatedFactory.setDerivationConfig(address(badConfig));
+        vm.stopPrank();
+    }
+
+    /// @notice Fuzz-checks that canonical salt derivation is deterministic for identical inputs.
+    function testFuzz_CanonicalSaltDeterministic(uint256 tokenId) public view {
+        bytes32 saltA = OclIdLib.deriveCanonicalSalt(address(labNft), tokenId);
+        bytes32 saltB = OclIdLib.deriveCanonicalSalt(address(labNft), tokenId);
+        assertEq(saltA, saltB, "canonical salt must be deterministic");
+    }
+
+    /// @notice Fuzz-checks that OCL ID derivation depends only on account address bytes.
+    /// @dev Excludes zero address to keep fixtures realistic for deployed account primitives.
+    function testFuzz_OclIdDependsOnlyOnAccountAddress(address tba) public pure {
+        vm.assume(tba != address(0));
+        bytes32 oclIdA = OclIdLib.deriveEvmOclId(tba);
+        bytes32 oclIdB = OclIdLib.deriveEvmOclId(tba);
+        assertEq(oclIdA, oclIdB, "oclId must be deterministic for address");
+    }
+
+    /// @notice Fuzz-checks that LabNFT account view matches config-derived account for any tokenId.
+    function testFuzz_AccountOf_EqualsRegistryDerivation(uint256 tokenId) public view {
+        assertEq(labNft.accountOf(tokenId), oclDerivationConfig.accountOf(tokenId), "accountOf derivation mismatch");
+    }
+
+    /// @notice Fuzz-checks that LabNFT oclId view matches spec derivation over accountOf(tokenId).
+    function testFuzz_OclIdOf_EqualsKeccakPrefixAddress(uint256 tokenId) public view {
+        address account = oclDerivationConfig.accountOf(tokenId);
+        assertEq(labNft.oclIdOf(tokenId), OclIdLib.deriveEvmOclId(account), "oclIdOf derivation mismatch");
+    }
+}

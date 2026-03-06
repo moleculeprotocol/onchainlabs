@@ -8,28 +8,37 @@ import {OnChainLabRouter} from "src/core/OnChainLabRouter.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {ValidationId} from "src/types/Types.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
+import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
+import {IERC721} from "@openzeppelin-contracts-5.6.0/interfaces/IERC721.sol";
 
 /// @notice Minimal interface for minting a LabNFT to a recipient and returning the tokenId.
 interface ILabNFTMint {
     /// @notice Mints a LabNFT to the recipient and returns the minted tokenId.
     function mint(address to) external payable returns (uint256 tokenId);
+
+    /// @notice Emits canonical identity event once for token creation.
+    function notifyIdentityCreated(uint256 tokenId) external;
+
+    /// @notice Returns derivation config contract used by the LabNFT.
+    function derivationConfig() external view returns (address);
 }
 
 /// @title OnChainLabFactory
 /// @notice Factory for creating OnChainLab accounts.
+// aderyn-fp-next-line(contract-locks-ether)
 contract OnChainLabFactory {
     // ============================================================================
     // STATE VARIABLES
     // ============================================================================
 
     address public immutable IMPLEMENTATION; // This is the implementation contract that sits at the end of the wrapped proxy chain. `6551 minimal proxy -> Router -> implementation`.
-    IERC6551Registry public immutable ERC6551_REGISTRY; // This is the ERC6551Registry contract that will be used to create the 6551 minimal proxy.
     address public immutable ROUTER; // This is the router contract that will be used to route the calls to the implementation.
     address public immutable BEACON; // Optional: set when using the beacon upgrade pattern.
     address public immutable ERC7484_REGISTRY; // This is the module registry contract that will be used to check if modules are approved by the MoleculeRegistryAttestor address.
     address public immutable MOLECULE_REGISTRY_ATTESTOR; // This is the address that will be used to approve modules to the ERC7484registry.
-    address public immutable LAB_NFT_CONTRACT; // This is the address of the LabNFT contract that will be used to mint the LabNFT.
-    uint256 immutable CANONICAL_CHAIN_ID = 1; // This is the canonical chain id for the TBA account creation. It is set to 1 across all chains, indicating that mainnet is the canonical chain.
+    address public immutable DEPLOYER;
+    IOclDerivationConfig public derivationConfig;
 
     // ============================================================================
     // EVENTS
@@ -50,6 +59,15 @@ contract OnChainLabFactory {
     error RouterNotDeployed();
     error EntryPointNotDeployed();
     error InvalidBeaconOwner();
+    error OclIdMismatch(bytes32 expected, bytes32 actual);
+    error CanonicalAccountMismatch(address expected, address actual);
+    error DerivationConfigNotSet();
+    error FactoryNotAuthorizedByDerivationConfig(address expectedFactory, address actualFactory);
+    error DerivationConfigRouterMismatch(address expectedRouter, address actualRouter);
+    error UnauthorizedCreateAccountCaller(address tokenOwner, address caller);
+    error UnauthorizedFactoryConfigurator(address expectedDeployer, address caller);
+    error DerivationConfigAlreadySet();
+    error DerivationConfigLabNftPointerMismatch(address expectedConfig, address actualConfig);
 
     // ============================================================================
     // CONSTRUCTOR
@@ -72,10 +90,9 @@ contract OnChainLabFactory {
         if (_moleculeRegistryAttestor == address(0)) revert InitializeError();
         if (_labNftContract == address(0) || _labNftContract.code.length == 0) revert InitializeError();
 
-        ERC6551_REGISTRY = IERC6551Registry(_erc6551Registry);
         ERC7484_REGISTRY = _erc7484registry;
         MOLECULE_REGISTRY_ATTESTOR = _moleculeRegistryAttestor;
-        LAB_NFT_CONTRACT = _labNftContract;
+        DEPLOYER = msg.sender;
 
         // Deploy the implementation from the factory so FACTORY == address(this).
         OnChainLab impl = new OnChainLab(IEntryPoint(_entryPoint), _rootValidator);
@@ -98,34 +115,69 @@ contract OnChainLabFactory {
     /// @dev This function is idempotent - calling it multiple times with the same parameters will:
     ///      1. Return the same account address (via ERC6551Registry.createAccount which is idempotent)
     ///      2. Only initialize the account if it hasn't been initialized yet
-    /// @param tokenContract The address of the ERC-721 token contract
     /// @param tokenId The token ID to bind the account to
-    /// @param salt The salt for CREATE2 deployment
     /// @return The address of the created or existing account
-    function createAccount(address tokenContract, uint256 tokenId, bytes32 salt)
-        external
-        returns (address)
-    {
+    function createAccount(uint256 tokenId) external returns (address) {
+        IOclDerivationConfig config = _getDerivationConfig();
+        address labNftContract = config.LAB_NFT();
+        // Restrict account creation to the current NFT owner.
+        // This prevents pre-mint arbitrary creation and third-party creation for someone else's token.
+        address tokenOwner = IERC721(labNftContract).ownerOf(tokenId);
+        if (msg.sender != tokenOwner) revert UnauthorizedCreateAccountCaller(tokenOwner, msg.sender);
         // Route to the internal helper so the logic is shared with mintAndCreateAccount.
-        return _createAccount(tokenContract, tokenId, salt);
+        return _createAccount(config, labNftContract, tokenId);
     }
 
     /// @notice Mints a LabNFT and creates/initializes a bound account in one transaction.
     /// @dev The NFT is minted directly to the caller and the account is created for that tokenId.
     /// @param to The address to mint the LabNFT to.
-    /// @param salt The salt for CREATE2 deployment.
     /// @return account The created or existing account address.
     /// @return tokenId The tokenId that was minted and bound to the account.
-    function mintAndCreateAccount(address to, bytes32 salt)
-        external
-        payable
-        returns (address account, uint256 tokenId)
-    {
+    function mintAndCreateAccount(address to) external payable returns (address account, uint256 tokenId) {
+        IOclDerivationConfig config = _getDerivationConfig();
+        address labNftContract = config.LAB_NFT();
         // Mint the NFT directly to the to address.
-        tokenId = ILabNFTMint(LAB_NFT_CONTRACT).mint{value: msg.value}(to);
+        tokenId = ILabNFTMint(labNftContract).mint{value: msg.value}(to);
         // Create and initialize the account bound to the freshly minted tokenId.
-        account = _createAccount(LAB_NFT_CONTRACT, tokenId, salt);
+        account = _createAccount(config, labNftContract, tokenId);
     }
+
+    /// @notice Binds the canonical derivation config once after deployment.
+    /// @dev Called once by deployer after LabNFT/config are wired.
+    function setDerivationConfig(address newConfig) external {
+        if (msg.sender != DEPLOYER) revert UnauthorizedFactoryConfigurator(DEPLOYER, msg.sender);
+        if (address(derivationConfig) != address(0)) revert DerivationConfigAlreadySet();
+        if (newConfig == address(0)) revert DerivationConfigNotSet();
+
+        IOclDerivationConfig config = IOclDerivationConfig(newConfig);
+        // Set once up-front so any re-entrant attempt during downstream external reads fails closed.
+        // If any validation below fails, the entire transaction reverts and this assignment is rolled back.
+        derivationConfig = config;
+
+        address configuredRouter = config.ROUTER();
+        if (configuredRouter != ROUTER) {
+            revert DerivationConfigRouterMismatch(ROUTER, configuredRouter);
+        }
+        address expectedFactory = config.factory();
+        if (expectedFactory != address(this)) {
+            revert FactoryNotAuthorizedByDerivationConfig(expectedFactory, address(this));
+        }
+
+        address nftConfigPointer = ILabNFTMint(config.LAB_NFT()).derivationConfig();
+        if (nftConfigPointer != newConfig) {
+            revert DerivationConfigLabNftPointerMismatch(newConfig, nftConfigPointer);
+        }
+    }
+    /// @notice Returns the canonical account address for a LabNFT tokenId.
+    function accountOfToken(uint256 tokenId) public view returns (address account) {
+        return _getDerivationConfig().accountOf(tokenId);
+    }
+
+    /// @notice Returns the canonical oclId for a LabNFT tokenId.
+    function oclIdOfToken(uint256 tokenId) external view returns (bytes32) {
+        return OclIdLib.deriveEvmOclId(accountOfToken(tokenId));
+    }
+
 
     /// @notice Re-runs account initialization checks through the factory.
     /// @dev Account creation already initializes accounts, but this entrypoint remains useful
@@ -141,15 +193,28 @@ contract OnChainLabFactory {
     // INTERNAL FUNCTIONS
     // ============================================================================
 
-    /// @notice Internal helper to create and initialize an account.
+    /// @notice Internal helper to create and initialize a canonical account for a LabNFT token.
     /// @dev Shared by createAccount and mintAndCreateAccount to keep behavior consistent.
-    function _createAccount(address tokenContract, uint256 tokenId, bytes32 salt)
+    function _createAccount(IOclDerivationConfig config, address labNftContract, uint256 tokenId)
         internal
         returns (address)
     {
+
+        address expectedFactory = config.factory();
+        if (expectedFactory != address(this)) {
+            revert FactoryNotAuthorizedByDerivationConfig(expectedFactory, address(this));
+        }
+
+        uint256 canonicalChainId = config.CANONICAL_CHAIN_ID();
+        address router = ROUTER;
+        IERC6551Registry registry = IERC6551Registry(config.REGISTRY());
+        bytes32 canonicalSalt = OclIdLib.deriveCanonicalSalt(labNftContract, tokenId);
         // This deploys a new account, which is an 1167 minimal proxy that points to the router contract.
         // During the deployment of the minimal proxy, the router address is embedded in the bytecode.
-        address account = ERC6551_REGISTRY.createAccount(ROUTER, salt, CANONICAL_CHAIN_ID, tokenContract, tokenId);
+        address account = registry.createAccount(router, canonicalSalt, canonicalChainId, labNftContract, tokenId);
+
+        address expectedCanonical = config.accountOf(tokenId);
+        if (expectedCanonical != account) revert CanonicalAccountMismatch(expectedCanonical, account);
 
         // Cast the account as our OnChainLab so we can check if it's already initialized.
         // This makes the factory idempotent - multiple calls with same params return same address
@@ -158,7 +223,19 @@ contract OnChainLabFactory {
 
         _initializeAccount(accountContract);
 
+        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account);
+        bytes32 actualOclId = accountContract.oclId();
+        if (actualOclId != expectedOclId) revert OclIdMismatch(expectedOclId, actualOclId);
+
+        ILabNFTMint(labNftContract).notifyIdentityCreated(tokenId);
+
         return account;
+    }
+
+    /// @notice Returns bound derivation config or reverts when unset.
+    function _getDerivationConfig() internal view returns (IOclDerivationConfig config) {
+        config = derivationConfig;
+        if (address(config) == address(0)) revert DerivationConfigNotSet();
     }
 
     /// @notice Internal initializer with idempotency and safety checks.

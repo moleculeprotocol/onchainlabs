@@ -20,6 +20,7 @@ import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
 import {LabNFT} from "src/NFT/LabNFT721A.sol";
 import {RootValidator} from "src/modules/validator/RootValidator.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
+import {OclDerivationConfig} from "src/core/OclDerivationConfig.sol";
 
 contract Deploy is Script, Config {
     // Deployment artifacts
@@ -28,6 +29,7 @@ contract Deploy is Script, Config {
     LabNFT public labNft;
     RootValidator public rootValidator;
     OnChainLabFactory public onChainLabFactory;
+    OclDerivationConfig public oclDerivationConfig;
 
     function run() public {
         // Load input configuration (read-only).
@@ -102,6 +104,11 @@ contract Deploy is Script, Config {
             rootValidatorAddress,
             beaconOwner
         );
+        oclDerivationConfig =
+            new OclDerivationConfig(erc6551RegistryAddress, onChainLabFactory.ROUTER(), labNftAddress, deployer);
+        oclDerivationConfig.setFactory(address(onChainLabFactory));
+        labNft.setDerivationConfig(address(oclDerivationConfig));
+        onChainLabFactory.setDerivationConfig(address(oclDerivationConfig));
 
         // Stop broadcasting and print summary for visibility.
         vm.stopBroadcast();
@@ -119,6 +126,7 @@ contract Deploy is Script, Config {
         console2.log("Implementation:", onChainLabFactory.IMPLEMENTATION());
         console2.log("Router:", onChainLabFactory.ROUTER());
         console2.log("Beacon:", onChainLabFactory.BEACON());
+        console2.log("OclDerivationConfig:", address(oclDerivationConfig));
 
         // Persist deployment output to JSON (simple, no Config constraints).
         _writeDeploymentJson(
@@ -134,6 +142,7 @@ contract Deploy is Script, Config {
             onChainLabFactory.IMPLEMENTATION(),
             onChainLabFactory.ROUTER(),
             onChainLabFactory.BEACON(),
+            address(oclDerivationConfig),
             deployer,
             block.timestamp
         );
@@ -154,6 +163,7 @@ contract Deploy is Script, Config {
             onChainLabFactory.IMPLEMENTATION(),
             onChainLabFactory.ROUTER(),
             onChainLabFactory.BEACON(),
+            address(oclDerivationConfig),
             deployer,
             block.timestamp
         );
@@ -205,6 +215,7 @@ contract Deploy is Script, Config {
         address implementation,
         address router,
         address beacon,
+        address oclDerivationConfigAddress,
         address deployer,
         uint256 deployedAt
     ) internal {
@@ -221,6 +232,7 @@ contract Deploy is Script, Config {
         json = vm.serializeAddress(obj, "implementation", implementation);
         json = vm.serializeAddress(obj, "router", router);
         json = vm.serializeAddress(obj, "beacon", beacon);
+        json = vm.serializeAddress(obj, "ocl_derivation_config", oclDerivationConfigAddress);
         json = vm.serializeAddress(obj, "deployer", deployer);
         json = vm.serializeUint(obj, "deployed_at", deployedAt);
         vm.writeJson(json, path);

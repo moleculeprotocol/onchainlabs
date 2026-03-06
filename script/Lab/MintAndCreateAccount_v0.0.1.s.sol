@@ -29,7 +29,7 @@ contract MintAndCreateAccount is Script {
         address user = vm.addr(userKey);
 
         vm.startBroadcast(userKey);
-        (address account, uint256 tokenId) = OnChainLabFactory(factory).mintAndCreateAccount(user, bytes32(0));
+        (address account, uint256 tokenId) = OnChainLabFactory(factory).mintAndCreateAccount(user);
         vm.stopBroadcast();
 
         console2.log("Mint user:", user);

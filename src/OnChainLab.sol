@@ -43,6 +43,7 @@ import {
     VALIDATION_TYPE_ROOT,
     CALLTYPE_SINGLE,
     CALLTYPE_DELEGATECALL,
+    CANONICAL_CHAIN_ID,
     EXECTYPE_DEFAULT,
     EXECTYPE_TRY,
     EXEC_MODE_DEFAULT,
@@ -50,6 +51,7 @@ import {
     MODULE_TYPE_FALLBACK
 } from "src/types/Constants.sol";
 import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
 
 // ERC7484 Registry Imports
 import {ERC7484RegistryAdapter} from "src/ERC7484Registry/ERC7484RegistryAdapter.sol";
@@ -76,10 +78,6 @@ contract OnChainLab is
     ///      It ensures the account can only be initialized by the factory that deployed it.
     address public immutable FACTORY;
 
-    /// @notice This is the canonical chain id for the TBA account creation.
-    /// @dev It is set to 1 across all chains, indicating that mainnet is the canonical chain.
-    uint256 immutable CANONICAL_CHAIN_ID = 1;
-
     /// @notice Default root validator id used during initialization.
     /// @dev This root validator is the default validator that is used to validate the user operations
     /// @dev Derived from the constructor-provided validator address.
@@ -100,6 +98,10 @@ contract OnChainLab is
     ///      - With state tracking, user2 can verify the state hasn't changed between listing and purchase
     /// @dev The state is public, making it easy for external contracts to query and verify the account's state
     uint256 public state;
+
+    /// @notice Canonical OCL identity derived from this account address.
+    /// @dev Set once during initialization and never changed afterwards.
+    bytes32 public oclId;
 
     // ============================================================================
     // ERRORS
@@ -204,6 +206,7 @@ contract OnChainLab is
         if (ValidationId.unwrap(vs.rootValidator) != bytes21(0)) {
             revert AlreadyInitialized();
         }
+        oclId = OclIdLib.deriveEvmOclId(address(this));
         // Extract the type of the root validator
         ValidationType vType = ValidatorLib.getType(DEFAULT_ROOT_VALIDATOR);
         // Check if the type is valid
