@@ -58,6 +58,8 @@ High-level components:
   ERC-6551 registry (CREATE2 account creation).
 - `src/factory/OnChainLabFactory.sol`  
   Deploys implementation/beacon/router and initializes accounts.
+- `src/identity/MoleculeOclDidRegistry.sol`  
+  UUPS-upgradeable DID linkage registry for binding OCL identities (`oclId`) to external `did:pkh:eip155` subjects.
 - `src/ERC7484Registry/ERC7484Registry.sol`  
   On-chain module registry with attestation checks.
 - `src/ERC7484Registry/ERC7484RegistryAdapter.sol`  
@@ -93,6 +95,13 @@ High-level components:
 - Account proxies point to a router.
 - Router delegates to the beacon’s current implementation.
 - Beacon owner upgrades affect all accounts.
+
+**DID Linkage (MoleculeOclDidRegistry)**
+1. Backend/relayer prepares `LinkOdfDataRoomRequest` with `oclId`, DID payload, `requestId`, and `deadline`.
+2. Both DID subjects sign the same EIP-712 digest (`accountSig`, `dataRoomSig`).
+3. Authorized relayer calls `linkOdfDataRoom`.
+4. Registry validates expiry, replay (`usedRequestId`), DID format/checksum/chain, and signature-to-DID binding.
+5. Registry upserts active DID records for `account` and `data_room` under provider `kamu`.
 
 ## Project Structure
 
@@ -171,26 +180,154 @@ forge lint
 - `erc6551_registry` **must** be set to a deployed registry address.
 - `entry_point`, `molecule_registry_attestor`, and `beacon_owner` are required.
 - Optional contracts can be set to `0x0` to deploy fresh instances.
+- DID registry settings are also config-driven:
+  - required: `molecule_ocl_did_registry_admin`, `molecule_ocl_did_registry_relayer`
 
 ## Deployment
 
 Script: `script/Lab/DeployOnChainLab_v0.0.1.s.sol`
 
+### Prerequisites
+- Foundry installed and dependencies synced (`forge soldeer install`).
+- A funded deployer account on the target chain (Sepolia by default).
+- `TESTNET_PRIVATE_KEY`, `SEPOLIA_RPC`, and `ETHERSCAN_API_KEY` set in `.env`.
+- `deployments.toml` updated for your chain section (for example `[sepolia.address]`).
+
+### Required configuration
+`deployments.toml` drives all deployment inputs for this script:
+- Required existing addresses:
+  - `entry_point`
+  - `molecule_registry_attestor`
+  - `beacon_owner`
+  - `erc6551_registry` (must already be deployed)
+- Optional addresses (set to `0x000...000` to deploy fresh):
+  - `erc7484_registry`
+  - `lab_nft`
+  - `root_validator`
+- Required DID role addresses:
+  - `molecule_ocl_did_registry_admin`
+  - `molecule_ocl_did_registry_relayer`
+
+Minimal `deployments.toml` example:
+
+```toml
+[sepolia]
+endpoint_url = "${SEPOLIA_RPC}"
+
+[sepolia.address]
+entry_point = "0x..."
+molecule_registry_attestor = "0x..."
+beacon_owner = "0x..."
+erc6551_registry = "0x..."
+
+# Set to zero address to deploy fresh instances
+erc7484_registry = "0x0000000000000000000000000000000000000000"
+lab_nft = "0x0000000000000000000000000000000000000000"
+root_validator = "0x0000000000000000000000000000000000000000"
+
+# Required DID role configuration
+molecule_ocl_did_registry_admin = "0x..."
+molecule_ocl_did_registry_relayer = "0x..."
+```
+
+### Run sequence
+1. Build first:
+
+```shell
+forge build
+```
+
+2. Dry run (no transactions broadcast):
+
+```shell
+forge script script/Lab/DeployOnChainLab_v0.0.1.s.sol:Deploy \
+  --rpc-url $SEPOLIA_RPC
+```
+
+3. Broadcast + verify:
+
 ```shell
 forge script script/Lab/DeployOnChainLab_v0.0.1.s.sol:Deploy \
   --rpc-url $SEPOLIA_RPC \
+  --broadcast \
   --verify \
   --etherscan-api-key $ETHERSCAN_API_KEY
-
-# Add --broadcast to publish transactions
 ```
 
 The script:
 - Loads config from `deployments.toml`
 - Validates required on-chain dependencies
 - Deploys or attaches to optional components
+- Always deploys the Molecule OCL DID registry (UUPS implementation + ERC1967 proxy)
 - Deploys the upgradeable factory and prints addresses
 - Writes deployment metadata to `deployments/out/*.json`
+
+### Post-deploy checks
+- Confirm output files were written:
+  - `deployments/out/deployments.generated.json`
+  - `deployments/out/deployments.generated.<timestamp>.json`
+- Confirm key addresses in JSON are non-zero:
+  - `factory`, `implementation`, `router`, `beacon`
+  - `molecule_ocl_did_registry_implementation`, `molecule_ocl_did_registry_proxy`
+- Quick on-chain sanity check:
+
+```shell
+cast code $(jq -r '.factory' deployments/out/deployments.generated.json) --rpc-url $SEPOLIA_RPC
+cast code $(jq -r '.molecule_ocl_did_registry_proxy' deployments/out/deployments.generated.json) --rpc-url $SEPOLIA_RPC
+```
+
+## Molecule OCL DID Registry
+
+Contract: `src/identity/MoleculeOclDidRegistry.sol`
+
+### Purpose
+- Bind canonical OCL identity (`oclId`) to external DID subjects.
+- Track both active DID pointers and historical versions.
+- Provide replay-safe, signature-authenticated DID updates.
+
+### Roles and trust assumptions
+- `DEFAULT_ADMIN_ROLE`: pause/unpause and role administration.
+- `RELAYER_ROLE`: the only caller allowed to submit link transactions.
+- `UPGRADER_ROLE`: authorizes UUPS implementation upgrades.
+- v1 operational model assumes a trusted relayer path, while payload integrity is enforced by dual EIP-712 signatures from DID owners.
+
+### Data model
+- `usedRequestId[requestId]`: global one-time replay guard.
+- `activeDidHash[oclId][provider][subject]`: current active DID hash.
+- `didRecord[oclId][provider][subject][didHash]`: historical lifecycle record:
+  - `active`
+  - `version`
+  - `updatedAt`
+
+### Request/signature model
+The registry verifies EIP-712 typed data for:
+- `LinkOdfDataRoomRequest(bytes32 oclId,OdfDataRoomInfo info,bytes32 requestId,uint256 deadline)`
+- `OdfDataRoomInfo(string accountDid,string dataRoomDid)`
+
+Runtime checks include:
+- request not expired
+- request ID not previously used
+- DID format `did:pkh:eip155:<chainId>:<EIP55 address>`
+- DID `chainId == block.chainid`
+- recovered signer matches the address encoded in each DID
+
+### Lifecycle behavior
+- First link writes initial active DID records with version `1`.
+- DID rotation deactivates previous active hash, activates new hash, increments version, and emits lifecycle events.
+- Re-linking an already-active DID is a no-op (skips redundant writes/events).
+
+### Test coverage
+Focused suites for the DID registry are under:
+- `test/identity/MoleculeOclDidRegistry.t.sol`
+- `test/fuzz/MoleculeOclDidRegistry.fuzz.t.sol`
+- `test/invariant/MoleculeOclDidRegistry.invariant.t.sol`
+- `test/integration/MoleculeOclDidRegistryFlow.t.sol`
+
+Run only DID registry suites:
+
+```shell
+forge test --match-contract "MoleculeOclDidRegistry(Test|FuzzTest|InvariantTest|FlowTest)"
+```
 
 ### Account Address vs Router (ERC-6551)
 

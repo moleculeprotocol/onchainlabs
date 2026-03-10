@@ -14,6 +14,7 @@ pragma solidity ^0.8.33;
 
 import {Script, console2} from "forge-std-1.12.0/src/Script.sol";
 import {Config} from "forge-std-1.12.0/src/Config.sol";
+import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967Proxy.sol";
 
 import {ERC6551Registry} from "src/core/ERC6551Registry.sol";
 import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
@@ -21,6 +22,7 @@ import {LabNFT} from "src/NFT/LabNFT721A.sol";
 import {RootValidator} from "src/modules/validator/RootValidator.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
 import {OclDerivationConfig} from "src/core/OclDerivationConfig.sol";
+import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
 
 contract Deploy is Script, Config {
     // Deployment artifacts
@@ -30,6 +32,8 @@ contract Deploy is Script, Config {
     RootValidator public rootValidator;
     OnChainLabFactory public onChainLabFactory;
     OclDerivationConfig public oclDerivationConfig;
+    MoleculeOclDidRegistry public moleculeOclDidRegistryImplementation;
+    MoleculeOclDidRegistry public moleculeOclDidRegistry;
 
     function run() public {
         // Load input configuration (read-only).
@@ -49,6 +53,10 @@ contract Deploy is Script, Config {
         address entryPoint = config.get("entry_point").toAddress();
         address moleculeRegistryAttestor = config.get("molecule_registry_attestor").toAddress();
         address beaconOwner = config.get("beacon_owner").toAddress();
+        address didRegistryAdmin = config.get("molecule_ocl_did_registry_admin").toAddress();
+        address didRegistryRelayer = config.get("molecule_ocl_did_registry_relayer").toAddress();
+        require(didRegistryAdmin != address(0), "Molecule DID registry admin required");
+        require(didRegistryRelayer != address(0), "Molecule DID registry relayer required");
 
         // Resolve existing deployment addresses (if any).
         // ERC6551Registry MUST already exist as it is a community singleton contract.
@@ -110,6 +118,16 @@ contract Deploy is Script, Config {
         labNft.setDerivationConfig(address(oclDerivationConfig));
         onChainLabFactory.setDerivationConfig(address(oclDerivationConfig));
 
+        // Deploy DID registry as UUPS implementation + ERC1967 proxy.
+        // Roles are initialized on the proxy:
+        // - admin: DEFAULT_ADMIN_ROLE + UPGRADER_ROLE
+        // - relayer: RELAYER_ROLE
+        moleculeOclDidRegistryImplementation = new MoleculeOclDidRegistry();
+        bytes memory didRegistryInitData =
+            abi.encodeCall(MoleculeOclDidRegistry.initialize, (didRegistryAdmin, didRegistryRelayer));
+        ERC1967Proxy didRegistryProxy = new ERC1967Proxy(address(moleculeOclDidRegistryImplementation), didRegistryInitData);
+        moleculeOclDidRegistry = MoleculeOclDidRegistry(address(didRegistryProxy));
+
         // Stop broadcasting and print summary for visibility.
         vm.stopBroadcast();
 
@@ -127,22 +145,16 @@ contract Deploy is Script, Config {
         console2.log("Router:", onChainLabFactory.ROUTER());
         console2.log("Beacon:", onChainLabFactory.BEACON());
         console2.log("OclDerivationConfig:", address(oclDerivationConfig));
+        console2.log("MoleculeOclDidRegistry implementation:", address(moleculeOclDidRegistryImplementation));
+        console2.log("MoleculeOclDidRegistry proxy:", address(moleculeOclDidRegistry));
+        console2.log("MoleculeOclDidRegistry admin:", didRegistryAdmin);
+        console2.log("MoleculeOclDidRegistry relayer:", didRegistryRelayer);
 
         // Persist deployment output to JSON (simple, no Config constraints).
         _writeDeploymentJson(
             "./deployments/out/deployments.generated.json",
-            entryPoint,
-            moleculeRegistryAttestor,
-            beaconOwner,
-            erc6551RegistryAddress,
-            erc7484RegistryAddress,
-            labNftAddress,
-            rootValidatorAddress,
-            address(onChainLabFactory),
-            onChainLabFactory.IMPLEMENTATION(),
-            onChainLabFactory.ROUTER(),
-            onChainLabFactory.BEACON(),
-            address(oclDerivationConfig),
+            didRegistryAdmin,
+            didRegistryRelayer,
             deployer,
             block.timestamp
         );
@@ -152,18 +164,8 @@ contract Deploy is Script, Config {
             string(abi.encodePacked("./deployments/out/deployments.generated.", vm.toString(block.timestamp), ".json"));
         _writeDeploymentJson(
             timestampedPath,
-            entryPoint,
-            moleculeRegistryAttestor,
-            beaconOwner,
-            erc6551RegistryAddress,
-            erc7484RegistryAddress,
-            labNftAddress,
-            rootValidatorAddress,
-            address(onChainLabFactory),
-            onChainLabFactory.IMPLEMENTATION(),
-            onChainLabFactory.ROUTER(),
-            onChainLabFactory.BEACON(),
-            address(oclDerivationConfig),
+            didRegistryAdmin,
+            didRegistryRelayer,
             deployer,
             block.timestamp
         );
@@ -180,11 +182,15 @@ contract Deploy is Script, Config {
         address erc7484RegistryAddress = config.get("erc7484_registry").toAddress();
         address labNftAddress = config.get("lab_nft").toAddress();
         address rootValidatorAddress = config.get("root_validator").toAddress();
+        address didRegistryAdmin = config.get("molecule_ocl_did_registry_admin").toAddress();
+        address didRegistryRelayer = config.get("molecule_ocl_did_registry_relayer").toAddress();
 
         require(entryPoint != address(0), "EntryPoint required");
         require(moleculeRegistryAttestor != address(0), "Molecule attestor required");
         require(beaconOwner != address(0), "Beacon owner required");
         require(erc6551RegistryAddress != address(0), "ERC6551Registry required");
+        require(didRegistryAdmin != address(0), "Molecule DID registry admin required");
+        require(didRegistryRelayer != address(0), "Molecule DID registry relayer required");
 
         // Required deployed code checks (must already exist on-chain).
         require(entryPoint.code.length > 0, "EntryPoint not deployed");
@@ -204,35 +210,31 @@ contract Deploy is Script, Config {
 
     function _writeDeploymentJson(
         string memory path,
-        address entryPoint,
-        address moleculeRegistryAttestor,
-        address beaconOwner,
-        address erc6551RegistryAddress,
-        address erc7484RegistryAddress,
-        address labNftAddress,
-        address rootValidatorAddress,
-        address factory,
-        address implementation,
-        address router,
-        address beacon,
-        address oclDerivationConfigAddress,
+        address didRegistryAdmin,
+        address didRegistryRelayer,
         address deployer,
         uint256 deployedAt
     ) internal {
         string memory obj = "deployment";
         string memory json = vm.serializeUint(obj, "chain_id", block.chainid);
-        json = vm.serializeAddress(obj, "entry_point", entryPoint);
-        json = vm.serializeAddress(obj, "molecule_registry_attestor", moleculeRegistryAttestor);
-        json = vm.serializeAddress(obj, "beacon_owner", beaconOwner);
-        json = vm.serializeAddress(obj, "erc6551_registry", erc6551RegistryAddress);
-        json = vm.serializeAddress(obj, "erc7484_registry", erc7484RegistryAddress);
-        json = vm.serializeAddress(obj, "lab_nft", labNftAddress);
-        json = vm.serializeAddress(obj, "root_validator", rootValidatorAddress);
-        json = vm.serializeAddress(obj, "factory", factory);
-        json = vm.serializeAddress(obj, "implementation", implementation);
-        json = vm.serializeAddress(obj, "router", router);
-        json = vm.serializeAddress(obj, "beacon", beacon);
-        json = vm.serializeAddress(obj, "ocl_derivation_config", oclDerivationConfigAddress);
+        json = vm.serializeAddress(obj, "entry_point", config.get("entry_point").toAddress());
+        json = vm.serializeAddress(obj, "molecule_registry_attestor", config.get("molecule_registry_attestor").toAddress());
+        json = vm.serializeAddress(obj, "beacon_owner", config.get("beacon_owner").toAddress());
+        json = vm.serializeAddress(obj, "erc6551_registry", address(erc6551Registry));
+        json = vm.serializeAddress(obj, "erc7484_registry", address(erc7484Registry));
+        json = vm.serializeAddress(obj, "lab_nft", address(labNft));
+        json = vm.serializeAddress(obj, "root_validator", address(rootValidator));
+        json = vm.serializeAddress(obj, "factory", address(onChainLabFactory));
+        json = vm.serializeAddress(obj, "implementation", onChainLabFactory.IMPLEMENTATION());
+        json = vm.serializeAddress(obj, "router", onChainLabFactory.ROUTER());
+        json = vm.serializeAddress(obj, "beacon", onChainLabFactory.BEACON());
+        json = vm.serializeAddress(obj, "ocl_derivation_config", address(oclDerivationConfig));
+        json = vm.serializeAddress(
+            obj, "molecule_ocl_did_registry_implementation", address(moleculeOclDidRegistryImplementation)
+        );
+        json = vm.serializeAddress(obj, "molecule_ocl_did_registry_proxy", address(moleculeOclDidRegistry));
+        json = vm.serializeAddress(obj, "molecule_ocl_did_registry_admin", didRegistryAdmin);
+        json = vm.serializeAddress(obj, "molecule_ocl_did_registry_relayer", didRegistryRelayer);
         json = vm.serializeAddress(obj, "deployer", deployer);
         json = vm.serializeUint(obj, "deployed_at", deployedAt);
         vm.writeJson(json, path);

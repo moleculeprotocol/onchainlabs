@@ -60,3 +60,24 @@ uint32 constant MAX_NONCE_INCREMENT_SIZE = 10;
 uint256 constant CANONICAL_CHAIN_ID = 1;
 bytes constant OCL_ID_EVM_PREFIX = "OCL:1|evm|";
 bytes32 constant OCL_CANONICAL_SALT_DOMAIN = keccak256("OCL:1|evm|canonical-salt:v1");
+
+// --- common crypto constants ---
+uint256 constant SECP256K1_ORDER = 115792089237316195423570985008687907852837564279074904382605163141518161494337;
+
+// --- DID registry constants ---
+string constant DID_PKH_EIP155_PREFIX = "did:pkh:eip155:";
+string constant MOLECULE_OCL_DID_REGISTRY_EIP712_NAME = "MoleculeOclDidRegistry";
+string constant MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION = "1";
+
+bytes32 constant DID_REGISTRY_PROVIDER_KAMU = keccak256("kamu");
+bytes32 constant DID_REGISTRY_SUBJECT_ACCOUNT = keccak256("account");
+bytes32 constant DID_REGISTRY_SUBJECT_DATA_ROOM = keccak256("data_room");
+
+bytes32 constant DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH =
+    keccak256("OdfDataRoomInfo(string accountDid,string dataRoomDid)");
+bytes32 constant DID_REGISTRY_LINK_ODF_DATA_ROOM_REQUEST_TYPEHASH = keccak256(
+    "LinkOdfDataRoomRequest(bytes32 oclId,OdfDataRoomInfo info,bytes32 requestId,uint256 deadline)"
+    "OdfDataRoomInfo(string accountDid,string dataRoomDid)"
+);
+bytes32 constant DID_REGISTRY_EIP712_DOMAIN_TYPEHASH =
+    keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
