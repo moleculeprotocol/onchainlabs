@@ -19,7 +19,7 @@ import {
     DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
     DID_REGISTRY_LINK_ODF_DATA_ROOM_REQUEST_TYPEHASH,
     DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
-    DID_REGISTRY_PROVIDER_KAMU,
+    DID_REGISTRY_PROVIDER_ODF,
     DID_REGISTRY_SUBJECT_ACCOUNT,
     DID_REGISTRY_SUBJECT_DATA_ROOM,
     MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
@@ -159,12 +159,12 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         bytes32 expectedAccountHash = keccak256(bytes(req.info.accountDid));
         bytes32 expectedDataRoomHash = keccak256(bytes(req.info.dataRoomDid));
         assertEq(
-            didRegistry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT),
+            didRegistry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
             expectedAccountHash,
             "account did hash mismatch"
         );
         assertEq(
-            didRegistry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_DATA_ROOM),
+            didRegistry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
             expectedDataRoomHash,
             "data room did hash mismatch"
         );

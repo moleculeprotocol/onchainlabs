@@ -15,7 +15,7 @@ import {
     DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
     DID_REGISTRY_LINK_ODF_DATA_ROOM_REQUEST_TYPEHASH,
     DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
-    DID_REGISTRY_PROVIDER_KAMU,
+    DID_REGISTRY_PROVIDER_ODF,
     DID_REGISTRY_SUBJECT_ACCOUNT,
     DID_REGISTRY_SUBJECT_DATA_ROOM,
     MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
@@ -176,7 +176,7 @@ contract MoleculeOclDidRegistryTest is Test {
         registry.linkOdfDataRoom(req, sigs);
 
         bytes32 activeBefore =
-            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT);
+            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
         assertTrue(activeBefore != bytes32(0), "pre-upgrade state not written");
 
         MockUpgradedMoleculeOclDidRegistry upgraded = new MockUpgradedMoleculeOclDidRegistry();
@@ -186,7 +186,7 @@ contract MoleculeOclDidRegistryTest is Test {
         MockUpgradedMoleculeOclDidRegistry proxiedUpgraded = MockUpgradedMoleculeOclDidRegistry(address(registry));
         assertEq(proxiedUpgraded.getVersion(), "v2.0.0-registry", "upgrade did not take effect");
         assertEq(
-            proxiedUpgraded.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT),
+            proxiedUpgraded.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
             activeBefore,
             "state drift after upgrade"
         );
@@ -284,18 +284,18 @@ contract MoleculeOclDidRegistryTest is Test {
         bytes32 accountHash = keccak256(bytes(req.info.accountDid));
         bytes32 dataRoomHash = keccak256(bytes(req.info.dataRoomDid));
         assertEq(
-            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT),
+            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
             accountHash,
             "account did hash mismatch"
         );
         assertEq(
-            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_DATA_ROOM),
+            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
             dataRoomHash,
             "data room did hash mismatch"
         );
 
         (bool accountActive, uint64 accountVersion,) = registry.didRecord(
-            req.oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT, accountHash
+            req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, accountHash
         );
         assertTrue(accountActive, "account record not active");
         assertEq(accountVersion, 1, "account version mismatch");
@@ -322,15 +322,15 @@ contract MoleculeOclDidRegistryTest is Test {
         bytes32 oldHash = keccak256(bytes(req1.info.accountDid));
         bytes32 newHash = keccak256(bytes(rotatedAccountDid));
         assertEq(
-            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT),
+            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
             newHash,
             "active account hash mismatch"
         );
 
         (bool oldActive, uint64 oldVersion,) =
-            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT, oldHash);
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, oldHash);
         (bool newActive, uint64 newVersion,) =
-            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT, newHash);
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, newHash);
         assertFalse(oldActive, "old account hash should be inactive");
         assertEq(oldVersion, 1, "old account version mismatch");
         assertTrue(newActive, "new account hash should be active");
@@ -348,7 +348,7 @@ contract MoleculeOclDidRegistryTest is Test {
 
         bytes32 accountHash = keccak256(bytes(req1.info.accountDid));
         (bool activeBefore, uint64 versionBefore, uint64 updatedAtBefore) =
-            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT, accountHash);
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, accountHash);
         assertTrue(activeBefore, "account should be active after first link");
         assertEq(versionBefore, 1, "account version should start at 1");
 
@@ -361,7 +361,7 @@ contract MoleculeOclDidRegistryTest is Test {
         registry.linkOdfDataRoom(req2, sigs2);
 
         (bool activeAfter, uint64 versionAfter, uint64 updatedAtAfter) =
-            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT, accountHash);
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, accountHash);
         assertTrue(activeAfter, "account should stay active");
         assertEq(versionAfter, versionBefore, "version should not change on same DID relink");
         assertEq(updatedAtAfter, updatedAtBefore, "updatedAt should not change on same DID relink");

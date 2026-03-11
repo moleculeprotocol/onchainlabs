@@ -12,7 +12,7 @@ import {
     DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
     DID_REGISTRY_LINK_ODF_DATA_ROOM_REQUEST_TYPEHASH,
     DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
-    DID_REGISTRY_PROVIDER_KAMU,
+    DID_REGISTRY_PROVIDER_ODF,
     DID_REGISTRY_SUBJECT_ACCOUNT,
     DID_REGISTRY_SUBJECT_DATA_ROOM,
     MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
@@ -120,12 +120,12 @@ contract MoleculeOclDidRegistryFuzzTest is Test {
         bytes32 accountHash = keccak256(bytes(req.info.accountDid));
         bytes32 dataRoomHash = keccak256(bytes(req.info.dataRoomDid));
         assertEq(
-            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT),
+            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
             accountHash,
             "active account hash mismatch"
         );
         assertEq(
-            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_DATA_ROOM),
+            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
             dataRoomHash,
             "active data room hash mismatch"
         );

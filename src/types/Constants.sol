@@ -69,7 +69,7 @@ string constant DID_PKH_EIP155_PREFIX = "did:pkh:eip155:";
 string constant MOLECULE_OCL_DID_REGISTRY_EIP712_NAME = "MoleculeOclDidRegistry";
 string constant MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION = "1";
 
-bytes32 constant DID_REGISTRY_PROVIDER_KAMU = keccak256("kamu");
+bytes32 constant DID_REGISTRY_PROVIDER_ODF = keccak256("odf");
 bytes32 constant DID_REGISTRY_SUBJECT_ACCOUNT = keccak256("account");
 bytes32 constant DID_REGISTRY_SUBJECT_DATA_ROOM = keccak256("data_room");
 

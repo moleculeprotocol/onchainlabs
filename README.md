@@ -101,7 +101,7 @@ High-level components:
 2. Both DID subjects sign the same EIP-712 digest (`accountSig`, `dataRoomSig`).
 3. Authorized relayer calls `linkOdfDataRoom`.
 4. Registry validates expiry, replay (`usedRequestId`), DID format/checksum/chain, and signature-to-DID binding.
-5. Registry upserts active DID records for `account` and `data_room` under provider `kamu`.
+5. Registry upserts active DID records for `account` and `data_room` under provider `odf`.
 
 ## Project Structure
 

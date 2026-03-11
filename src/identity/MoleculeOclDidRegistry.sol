@@ -14,7 +14,7 @@ import {
     DID_PKH_EIP155_PREFIX,
     MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
     MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION,
-    DID_REGISTRY_PROVIDER_KAMU,
+    DID_REGISTRY_PROVIDER_ODF,
     DID_REGISTRY_SUBJECT_ACCOUNT,
     DID_REGISTRY_SUBJECT_DATA_ROOM,
     DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
@@ -150,11 +150,11 @@ contract MoleculeOclDidRegistry is
         usedRequestId[req.requestId] = true;
 
         _upsertDid(
-            req.oclId, DID_REGISTRY_PROVIDER_KAMU, DID_REGISTRY_SUBJECT_ACCOUNT, req.info.accountDid, req.requestId
+            req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, req.info.accountDid, req.requestId
         );
         _upsertDid(
             req.oclId,
-            DID_REGISTRY_PROVIDER_KAMU,
+            DID_REGISTRY_PROVIDER_ODF,
             DID_REGISTRY_SUBJECT_DATA_ROOM,
             req.info.dataRoomDid,
             req.requestId
