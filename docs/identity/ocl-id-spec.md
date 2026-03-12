@@ -56,11 +56,11 @@ Plain-language rationale:
 
 ## 5. Derivation Domain and Versioning
 
-`OCL:1` is the identity derivation domain separator, not the broader protocol version.
+`ocl:1` is the identity derivation domain separator, not the broader protocol version.
 
-- `OCL:1` MUST change only if the derivation algorithm changes.
-- Protocol upgrades alone MUST NOT change `OCL:1`.
-- A future `OCL:2` defines a separate identity universe.
+- `ocl:1` MUST change only if the derivation algorithm changes.
+- Protocol upgrades alone MUST NOT change `ocl:1`.
+- A future `ocl:2` defines a separate identity universe.
 
 ## 6. Normative Derivation Algorithms
 
@@ -68,7 +68,7 @@ Identity MUST be derived from the canonical account primitive for the ecosystem.
 
 ### 6.1 General Form
 
-`oclId = keccak256("OCL:1|" + ecosystemNamespace + "|" + accountPrimitiveCanonicalBytes)`
+`oclId = keccak256("ocl:1|" + ecosystemNamespace + "|" + accountPrimitiveCanonicalBytes)`
 
 Where:
 
@@ -77,7 +77,7 @@ Where:
 
 ### 6.2 EVM (ERC-6551 TBA)
 
-`oclId = keccak256( UTF8("OCL:1|evm|") || tbaAddress20Bytes )`
+`oclId = keccak256( UTF8("ocl:1|evm|") || tbaAddress20Bytes )`
 
 Normative requirements:
 
@@ -86,13 +86,13 @@ Normative requirements:
 - Implementations MUST parse to raw 20-byte address bytes before hashing.
 - Hash input MUST use raw 20-byte address bytes (not ASCII address string bytes).
 - Solidity implementations MUST use:
-  - `keccak256(abi.encodePacked("OCL:1|evm|", bytes20(tba)))`
+  - `keccak256(abi.encodePacked("ocl:1|evm|", bytes20(tba)))`
 - Solidity implementations MUST NOT use `abi.encode` for this derivation step.
 - EIP-55 validation SHOULD be performed at API boundaries for safety and operator ergonomics.
 
 ### 6.3 Solana (SVM)
 
-`oclId = keccak256( UTF8("OCL:1|svm|") || solanaPubkey32Bytes )`
+`oclId = keccak256( UTF8("ocl:1|svm|") || solanaPubkey32Bytes )`
 
 Normative requirements:
 
@@ -112,10 +112,10 @@ This section is mandatory for cross-language reproducibility.
 
 ### 7.1 Text and Delimiters
 
-- Text segments (`"OCL:1"`, namespace, delimiter `"|"`) MUST be UTF-8 encoded.
-- The literal `OCL:1` MUST be ASCII bytes `0x4f 0x43 0x4c 0x3a 0x31` and MUST NOT use UTF-16 or other wide-character encodings.
-- For EVM derivation, `OCL:1|evm|` MUST be exact ASCII bytes `0x4f434c3a317c65766d7c`.
-- Concatenation format is exact: `OCL:1|<ecosystemNamespace>|<accountPrimitiveBytes>`.
+- Text segments (`"ocl:1"`, namespace, delimiter `"|"`) MUST be UTF-8 encoded.
+- The literal `ocl:1` MUST be ASCII bytes `0x6f 0x63 0x6c 0x3a 0x31` and MUST NOT use UTF-16 or other wide-character encodings.
+- For EVM derivation, `ocl:1|evm|` MUST be exact ASCII bytes `0x6f636c3a317c65766d7c`.
+- Concatenation format is exact: `ocl:1|<ecosystemNamespace>|<accountPrimitiveBytes>`.
 - There MUST be no trailing delimiter.
 - There MUST be no whitespace in derivation preimages.
 
@@ -133,7 +133,7 @@ This section is mandatory for cross-language reproducibility.
 - Implementations MUST:
   1. validate as a 20-byte EVM address,
   2. parse to raw 20-byte bytes,
-  3. hash raw bytes with prefix `UTF8("OCL:1|evm|")`.
+  3. hash raw bytes with prefix `UTF8("ocl:1|evm|")`.
 - String case MUST NOT affect `oclId` once parsed to bytes.
 
 ### 7.4 Solana Pubkey Canonicalization
@@ -142,7 +142,7 @@ This section is mandatory for cross-language reproducibility.
 - Implementations MUST:
   1. base58-decode,
   2. verify decoded length is exactly 32 bytes,
-  3. hash raw 32-byte value with prefix `UTF8("OCL:1|svm|")`.
+  3. hash raw 32-byte value with prefix `UTF8("ocl:1|svm|")`.
 - Base58 text MUST NOT be hashed directly.
 
 ### 7.5 Offchain `oclId` Serialization and Comparison
@@ -167,8 +167,8 @@ Given:
 
 Derivation:
 
-- preimage bytes = `UTF8("OCL:1|evm|") || 0x1111111111111111111111111111111111111111`
-- `oclId` = `0x3272c764563ad4a923b16d643ac3f58930c4df48637ee0edd5690a0767d10384`
+- preimage bytes = `UTF8("ocl:1|evm|") || 0x1111111111111111111111111111111111111111`
+- `oclId` = `0xe2b994afb8f9566b64c9a0db5668058f90632213fac9f4c8ec1594296ccc0329`
 
 Cross-chain behavior:
 
@@ -176,15 +176,15 @@ Cross-chain behavior:
 
 Chain-local state storage:
 
-- ETH balance row key: `(0x3272c764563ad4a923b16d643ac3f58930c4df48637ee0edd5690a0767d10384, eip155:1)`
-- Base balance row key: `(0x3272c764563ad4a923b16d643ac3f58930c4df48637ee0edd5690a0767d10384, eip155:8453)`
+- ETH balance row key: `(0xe2b994afb8f9566b64c9a0db5668058f90632213fac9f4c8ec1594296ccc0329, eip155:1)`
+- Base balance row key: `(0xe2b994afb8f9566b64c9a0db5668058f90632213fac9f4c8ec1594296ccc0329, eip155:8453)`
 
 ## 10. Normative Pseudocode
 
 ```text
 function deriveOclId(ecosystemNamespace, accountPrimitiveInput) -> bytes32:
     require ecosystemNamespace is lowercase ASCII
-    prefix = UTF8("OCL:1|" + ecosystemNamespace + "|")
+    prefix = UTF8("ocl:1|" + ecosystemNamespace + "|")
 
     switch ecosystemNamespace:
         case "evm":
@@ -204,7 +204,7 @@ function deriveOclId(ecosystemNamespace, accountPrimitiveInput) -> bytes32:
 
 ```solidity
 function deriveOclIdFromTba(address tba) internal pure returns (bytes32) {
-    return keccak256(abi.encodePacked("OCL:1|evm|", bytes20(tba)));
+    return keccak256(abi.encodePacked("ocl:1|evm|", bytes20(tba)));
 }
 ```
 
@@ -217,14 +217,14 @@ import bs58 from "bs58";
 export function deriveEvmOclId(tbaAddress: string): string {
   const checksummed = getAddress(tbaAddress); // validates address
   const addrBytes = Buffer.from(checksummed.slice(2), "hex"); // 20 bytes
-  const preimage = concat([toUtf8Bytes("OCL:1|evm|"), addrBytes]);
+  const preimage = concat([toUtf8Bytes("ocl:1|evm|"), addrBytes]);
   return keccak256(preimage).toLowerCase();
 }
 
 export function deriveSvmOclId(pubkeyBase58: string): string {
   const keyBytes = bs58.decode(pubkeyBase58);
   if (keyBytes.length !== 32) throw new Error("invalid Solana pubkey length");
-  const preimage = concat([toUtf8Bytes("OCL:1|svm|"), keyBytes]);
+  const preimage = concat([toUtf8Bytes("ocl:1|svm|"), keyBytes]);
   return keccak256(preimage).toLowerCase();
 }
 ```
@@ -235,7 +235,7 @@ export function deriveSvmOclId(pubkeyBase58: string): string {
 use tiny_keccak::{Hasher, Keccak};
 
 pub fn derive_evm_ocl_id(addr20: [u8; 20]) -> [u8; 32] {
-    let mut input = b"OCL:1|evm|".to_vec();
+    let mut input = b"ocl:1|evm|".to_vec();
     input.extend_from_slice(&addr20);
     let mut out = [0u8; 32];
     let mut hasher = Keccak::v256();
@@ -435,12 +435,12 @@ DID bindings are informational only in v1.0.
 
 An implementation is conformant only if all checks below pass:
 
-- `oclId` derivation uses only `OCL:1|namespace|canonicalAccountBytes`.
+- `oclId` derivation uses only `ocl:1|namespace|canonicalAccountBytes`.
 - chain namespace is excluded from identity derivation.
 - cross-EVM identity-stable deployments enforce fixed ERC-6551 address-derivation inputs (Section 12), including canonical chain-id policy.
 - EVM uses raw 20-byte address bytes, not ASCII address strings.
 - Solana uses raw 32-byte decoded pubkey bytes, not base58 ASCII strings.
-- `OCL:1` and `OCL:1|evm|` byte sequences are exact and stable.
+- `ocl:1` and `ocl:1|evm|` byte sequences are exact and stable.
 - Solidity implementation uses `abi.encodePacked` and does not use `abi.encode`.
 - `oclId` is immutable and used as primary key everywhere.
 - chain-local state keys use `(oclId, chainNamespace)`.

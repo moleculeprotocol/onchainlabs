@@ -67,7 +67,7 @@ contract OclIdentityTest is OnChainLabTestBase {
     function test_DeriveOclIdFromTba_MatchesSpecVector() public pure {
         // Use the address fixture defined in the spec for cross-language reproducibility.
         bytes32 actual = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
-        bytes32 expected = 0x3272c764563ad4a923b16d643ac3f58930c4df48637ee0edd5690a0767d10384;
+        bytes32 expected = 0xe2b994afb8f9566b64c9a0db5668058f90632213fac9f4c8ec1594296ccc0329;
         assertEq(actual, expected, "spec vector mismatch");
     }
 

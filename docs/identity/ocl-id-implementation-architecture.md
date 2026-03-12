@@ -32,9 +32,9 @@ The identity pipeline spans five core contracts:
 Defined in `src/utils/OclIdLib.sol`:
 
 - Formula:
-  - `oclId = keccak256(abi.encodePacked("OCL:1|evm|", bytes20(tbaAddress)))`
+  - `oclId = keccak256(abi.encodePacked("ocl:1|evm|", bytes20(tbaAddress)))`
 - Prefix constant:
-  - `OCL_ID_EVM_PREFIX = "OCL:1|evm|"` (`src/types/Constants.sol`)
+  - `OCL_ID_EVM_PREFIX = "ocl:1|evm|"` (`src/types/Constants.sol`)
 - Important encoding rule:
   - Uses `abi.encodePacked` + raw 20-byte address (`bytes20`), not stringified hex.
 
@@ -45,7 +45,7 @@ Also in `src/utils/OclIdLib.sol`:
 - Formula:
   - `canonicalSalt = keccak256(abi.encode(OCL_CANONICAL_SALT_DOMAIN, tokenContract, tokenId))`
 - Domain constant:
-  - `OCL_CANONICAL_SALT_DOMAIN = keccak256("OCL:1|evm|canonical-salt:v1")`
+  - `OCL_CANONICAL_SALT_DOMAIN = keccak256("ocl:1|evm|canonical-salt:v1")`
 
 This binds account derivation to the NFT contract + token id under a versioned domain.
 

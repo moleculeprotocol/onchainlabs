@@ -7,7 +7,7 @@ import {OCL_CANONICAL_SALT_DOMAIN, OCL_ID_EVM_PREFIX} from "src/types/Constants.
 /// @notice Shared derivation helpers for OCL identity and canonical account salt.
 library OclIdLib {
     /// @notice Derives the OCL identity for an EVM canonical account primitive.
-    /// @dev MUST remain spec-exact: keccak256(abi.encodePacked("OCL:1|evm|", bytes20(tba))).
+    /// @dev MUST remain spec-exact: keccak256(abi.encodePacked("ocl:1|evm|", bytes20(tba))).
     function deriveEvmOclId(address tba) internal pure returns (bytes32) {
         return keccak256(abi.encodePacked(OCL_ID_EVM_PREFIX, bytes20(tba)));
     }

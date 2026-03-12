@@ -58,8 +58,8 @@ uint32 constant MAX_NONCE_INCREMENT_SIZE = 10;
 
 // --- OCL identity constants ---
 uint256 constant CANONICAL_CHAIN_ID = 1;
-bytes constant OCL_ID_EVM_PREFIX = "OCL:1|evm|";
-bytes32 constant OCL_CANONICAL_SALT_DOMAIN = keccak256("OCL:1|evm|canonical-salt:v1");
+bytes constant OCL_ID_EVM_PREFIX = "ocl:1|evm|";
+bytes32 constant OCL_CANONICAL_SALT_DOMAIN = keccak256("ocl:1|evm|canonical-salt:v1");
 
 // --- common crypto constants ---
 uint256 constant SECP256K1_ORDER = 115792089237316195423570985008687907852837564279074904382605163141518161494337;
