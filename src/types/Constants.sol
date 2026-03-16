@@ -58,7 +58,9 @@ uint32 constant MAX_NONCE_INCREMENT_SIZE = 10;
 
 // --- OCL identity constants ---
 uint256 constant CANONICAL_CHAIN_ID = 1;
-bytes constant OCL_ID_EVM_PREFIX = "ocl:1|evm|";
+uint8 constant OCL_ID_VERSION_1 = 0x01;
+uint8 constant OCL_ID_NAMESPACE_EVM = 0x01;
+uint8 constant OCL_ID_NAMESPACE_SVM = 0x02;
 bytes32 constant OCL_CANONICAL_SALT_DOMAIN = keccak256("ocl:1|evm|canonical-salt:v1");
 
 // --- common crypto constants ---

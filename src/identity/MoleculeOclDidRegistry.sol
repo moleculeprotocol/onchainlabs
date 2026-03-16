@@ -10,6 +10,7 @@ import {UUPSUpgradeable} from "@openzeppelin-contracts-5.6.0/proxy/utils/UUPSUpg
 import {Initializable} from "@openzeppelin-contracts-5.6.0/proxy/utils/Initializable.sol";
 
 import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {
     DID_PKH_EIP155_PREFIX,
     MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
@@ -56,8 +57,10 @@ contract MoleculeOclDidRegistry is
     /// @notice Active DID hash for each `(oclId, provider, subject)` tuple.
     mapping(bytes32 oclId => mapping(bytes32 provider => mapping(bytes32 subject => bytes32 didHash))) public activeDidHash;
     /// @notice Full DID version history and metadata keyed by `(oclId, provider, subject, didHash)`.
-    mapping(bytes32 oclId => mapping(bytes32 provider => mapping(bytes32 subject => mapping(bytes32 didHash => DidLinkRecord record))))
-        public didRecord;
+    mapping(
+        bytes32 oclId
+            => mapping(bytes32 provider => mapping(bytes32 subject => mapping(bytes32 didHash => DidLinkRecord record)))
+    ) public didRecord;
 
     /// @notice Reverts when a signed link request is submitted after its deadline.
     error RequestExpired(uint256 deadline, uint256 nowTs);
@@ -73,12 +76,22 @@ contract MoleculeOclDidRegistry is
     error InvalidDidSignature(string did, address recovered, address expected);
     /// @notice Reverts when ECDSA signature length is not exactly 65 bytes.
     error InvalidSignatureLength(uint256 length);
+    /// @notice Reverts when the supplied oclId fails structural validation.
+    error InvalidOclId(bytes32 oclId);
+    /// @notice Reverts when both DID upserts are no-ops (both DIDs already active).
+    error LinkNoOp(bytes32 oclId, bytes32 requestId);
     /// @notice Reverts when initializer admin is zero address.
     error InvalidAdmin(address admin);
     /// @notice Reverts when initializer relayer is zero address.
     error InvalidRelayer(address relayer);
 
     /// @custom:oz-upgrades-unsafe-allow constructor
+    /// @dev The EIP-712 domain separator is safe behind a UUPS proxy because OpenZeppelin 5.x's
+    ///      EIP712 computes it lazily from `block.chainid` and `address(this)` at call time, not
+    ///      at construction time. The `name` and `version` strings set here are stored as
+    ///      immutables in the implementation bytecode, which the proxy delegates into — so they
+    ///      are shared correctly. Only the implementation's initializers are disabled; the proxy's
+    ///      `initialize()` sets up access control roles.
     constructor() EIP712(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME, MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION) {
         _disableInitializers();
     }
@@ -124,6 +137,9 @@ contract MoleculeOclDidRegistry is
         onlyRole(RELAYER_ROLE)
         whenNotPaused
     {
+        if (!OclIdLib.isStructurallyValid(req.oclId)) {
+            revert InvalidOclId(req.oclId);
+        }
         if (req.deadline < block.timestamp) {
             revert RequestExpired(req.deadline, block.timestamp);
         }
@@ -149,16 +165,17 @@ contract MoleculeOclDidRegistry is
         // Mark replay nonce as consumed before state mutations complete.
         usedRequestId[req.requestId] = true;
 
-        _upsertDid(
+        bool accountMutated = _upsertDid(
             req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, req.info.accountDid, req.requestId
         );
-        _upsertDid(
-            req.oclId,
-            DID_REGISTRY_PROVIDER_ODF,
-            DID_REGISTRY_SUBJECT_DATA_ROOM,
-            req.info.dataRoomDid,
-            req.requestId
+        bool dataRoomMutated = _upsertDid(
+            req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, req.info.dataRoomDid, req.requestId
         );
+
+        // Revert when both upserts are no-ops to avoid silently burning request IDs.
+        if (!accountMutated && !dataRoomMutated) {
+            revert LinkNoOp(req.oclId, req.requestId);
+        }
     }
 
     /// @notice Activates a DID for a subject and preserves prior DID history.
@@ -167,23 +184,30 @@ contract MoleculeOclDidRegistry is
     /// @param subject Subject slot within provider namespace.
     /// @param canonicalDid Canonical `did:pkh` string to activate.
     /// @param requestId Request ID used for replay-safe audit trail in events.
+    /// @return mutated True if the record was changed, false if the DID was already active (no-op).
     /// @dev
     ///  - Deactivates prior active DID if it differs from `canonicalDid`.
     ///  - Maintains monotonic version progression for DID transitions.
-    ///  - Re-linking an already-active DID is treated as a no-op.
-    function _upsertDid(bytes32 oclId, bytes32 provider, bytes32 subject, string calldata canonicalDid, bytes32 requestId)
-        internal
-    {
+    ///  - Re-linking an already-active DID returns false (no state change).
+    function _upsertDid(
+        bytes32 oclId,
+        bytes32 provider,
+        bytes32 subject,
+        string calldata canonicalDid,
+        bytes32 requestId
+    ) internal returns (bool mutated) {
         bytes32 newDidHash = keccak256(bytes(canonicalDid));
         bytes32 previousDidHash = activeDidHash[oclId][provider][subject];
 
         // No-op for same active DID: skip redundant writes/events.
         if (previousDidHash == newDidHash) {
-            return;
+            return false;
         }
 
         // Deactivate the previous active DID when rotating to a new one.
-        if (previousDidHash != bytes32(0) && previousDidHash != newDidHash) {
+        // Note: `previousDidHash != newDidHash` is guaranteed here because the early return
+        // above handles the equal case.
+        if (previousDidHash != bytes32(0)) {
             DidLinkRecord storage previous = didRecord[oclId][provider][subject][previousDidHash];
             previous.active = false;
             emit DidDeactivated(oclId, provider, subject, previousDidHash, previous.version, requestId);
@@ -192,11 +216,10 @@ contract MoleculeOclDidRegistry is
         DidLinkRecord storage next = didRecord[oclId][provider][subject][newDidHash];
         if (next.version == 0) {
             // First time this DID hash appears: derive version from prior active record.
-            uint64 previousVersion = previousDidHash == bytes32(0)
-                ? 0
-                : didRecord[oclId][provider][subject][previousDidHash].version;
+            uint64 previousVersion =
+                previousDidHash == bytes32(0) ? 0 : didRecord[oclId][provider][subject][previousDidHash].version;
             next.version = previousVersion + 1;
-        } else if (previousDidHash != newDidHash) {
+        } else {
             // DID hash existed historically and is being re-activated: advance version.
             next.version += 1;
         }
@@ -205,6 +228,7 @@ contract MoleculeOclDidRegistry is
 
         activeDidHash[oclId][provider][subject] = newDidHash;
         emit DidLinked(oclId, provider, subject, newDidHash, canonicalDid, next.version, requestId);
+        return true;
     }
 
     /// @notice Builds the EIP-712 struct hash for a link request.
@@ -248,7 +272,7 @@ contract MoleculeOclDidRegistry is
     ///  - Validates static prefix and numeric non-zero chain ID format.
     ///  - Enforces exact address length (`0x` + 40 hex chars).
     ///  - Recomputes EIP-55 checksum and compares byte-for-byte.
-    function _didPkhToAddress(string calldata did) internal view returns (address) {
+    function _didPkhToAddress(string calldata did) internal pure returns (address) {
         bytes memory didBytes = bytes(did);
         bytes memory prefixBytes = bytes(DID_PKH_EIP155_PREFIX);
         uint256 didLength = didBytes.length;
@@ -287,8 +311,13 @@ contract MoleculeOclDidRegistry is
             revert InvalidDidChainId(did);
         }
         // Parse validated decimal chainId and enforce non-zero network id.
+        // Note: The chain ID inside the DID is validated for format only (non-zero, no leading
+        // zeros). It is intentionally NOT compared to `block.chainid` so that the registry
+        // accepts DIDs referencing any valid chain. Cross-chain signature replay is already
+        // prevented by the EIP-712 domain separator which binds to `block.chainid` and
+        // `address(this)`.
         uint256 chainId = Strings.parseUint(did, chainIdStart, idx);
-        if (chainId == 0 || chainId != block.chainid) {
+        if (chainId == 0) {
             revert InvalidDidChainId(did);
         }
 
