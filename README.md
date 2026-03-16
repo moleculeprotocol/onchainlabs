@@ -59,7 +59,7 @@ High-level components:
 - `src/factory/OnChainLabFactory.sol`  
   Deploys implementation/beacon/router and initializes accounts.
 - `src/identity/MoleculeOclDidRegistry.sol`  
-  UUPS-upgradeable DID linkage registry for binding OCL identities (`oclId`) to external `did:pkh:eip155` subjects.
+  UUPS-upgradeable DID linkage registry for binding OCL identities (`oclId`) to external DIDs via pluggable verifiers.
 - `src/ERC7484Registry/ERC7484Registry.sol`  
   On-chain module registry with attestation checks.
 - `src/ERC7484Registry/ERC7484RegistryAdapter.sol`  
@@ -97,11 +97,11 @@ High-level components:
 - Beacon owner upgrades affect all accounts.
 
 **DID Linkage (MoleculeOclDidRegistry)**
-1. Backend/relayer prepares `LinkOdfDataRoomRequest` with `oclId`, DID payload, `requestId`, and `deadline`.
-2. Both DID subjects sign the same EIP-712 digest (`accountSig`, `dataRoomSig`).
-3. Authorized relayer calls `linkOdfDataRoom`.
-4. Registry validates expiry, replay (`usedRequestId`), DID format/checksum/chain, and signature-to-DID binding.
-5. Registry upserts active DID records for `account` and `data_room` under provider `odf`.
+1. Backend/relayer prepares one or more `LinkDidRequest` payloads (`oclId`, `provider`, `subject`, `did`, `requestId`, `deadline`).
+2. Verifier-specific proof bytes and attestations are assembled offchain.
+3. Authorized relayer calls `linkDid` (single) or `linkDidBatch` (atomic multi-link).
+4. Registry enforces shared controls before verifier dispatch: OCL-ID structural validity, expiry, and replay guard.
+5. Registry delegates verification to `verifier[provider][subject]`, stores `proofHash`, and updates active/history DID records.
 
 ## Project Structure
 
@@ -207,6 +207,10 @@ Script: `script/Lab/DeployOnChainLab_v0.0.1.s.sol`
 - Required DID role addresses:
   - `molecule_ocl_did_registry_admin`
   - `molecule_ocl_did_registry_relayer`
+- Required DID verifier addresses:
+  - `odf_co_attest_verifier_admin`
+  - `odf_kamu_attester`
+  - `odf_molecule_attester`
 
 Minimal `deployments.toml` example:
 
@@ -228,6 +232,9 @@ root_validator = "0x0000000000000000000000000000000000000000"
 # Required DID role configuration
 molecule_ocl_did_registry_admin = "0x..."
 molecule_ocl_did_registry_relayer = "0x..."
+odf_co_attest_verifier_admin = "0x..."
+odf_kamu_attester = "0x..."
+odf_molecule_attester = "0x..."
 ```
 
 ### Run sequence
@@ -259,6 +266,7 @@ The script:
 - Validates required on-chain dependencies
 - Deploys or attaches to optional components
 - Always deploys the Molecule OCL DID registry (UUPS implementation + ERC1967 proxy)
+- Deploys `OdfCoAttestVerifier` and registers it for ODF `account` and `data_room` subjects
 - Deploys the upgradeable factory and prints addresses
 - Writes deployment metadata to `deployments/out/*.json`
 
@@ -283,38 +291,48 @@ Contract: `src/identity/MoleculeOclDidRegistry.sol`
 ### Purpose
 - Bind canonical OCL identity (`oclId`) to external DID subjects.
 - Track both active DID pointers and historical versions.
-- Provide replay-safe, signature-authenticated DID updates.
+- Provide replay-safe verifier-routed DID updates.
 
 ### Roles and trust assumptions
 - `DEFAULT_ADMIN_ROLE`: pause/unpause and role administration.
 - `RELAYER_ROLE`: the only caller allowed to submit link transactions.
 - `UPGRADER_ROLE`: authorizes UUPS implementation upgrades.
-- v1 operational model assumes a trusted relayer path, while payload integrity is enforced by dual EIP-712 signatures from DID owners.
+- v1 operational model assumes a trusted relayer submission path, while payload integrity is enforced by configured verifier contracts.
 
 ### Data model
 - `usedRequestId[requestId]`: global one-time replay guard.
 - `activeDidHash[oclId][provider][subject]`: current active DID hash.
+- `verifier[provider][subject]`: verifier contract routing table.
 - `didRecord[oclId][provider][subject][didHash]`: historical lifecycle record:
+  - `did`
   - `active`
   - `version`
   - `updatedAt`
+  - `tier`
+  - `proofHash`
+  - `proofBlockNumber`
 
 ### Request/signature model
-The registry verifies EIP-712 typed data for:
-- `LinkOdfDataRoomRequest(bytes32 oclId,OdfDataRoomInfo info,bytes32 requestId,uint256 deadline)`
-- `OdfDataRoomInfo(string accountDid,string dataRoomDid)`
+The registry computes EIP-712 struct-hash for:
+
+- `LinkDidRequest(bytes32 oclId,bytes32 provider,bytes32 subject,string did,bytes32 requestId,uint256 deadline)`
 
 Runtime checks include:
 - request not expired
 - request ID not previously used
-- DID format `did:pkh:eip155:<chainId>:<EIP55 address>`
-- DID `chainId == block.chainid`
-- recovered signer matches the address encoded in each DID
+- OCL ID structural validity
+- verifier configured for `(provider, subject)`
+- verifier `verify(requestHash, proof, attestations)` succeeds
+
+For ODF v1, `OdfCoAttestVerifier` enforces asymmetric co-attestation:
+
+- Kamu attests over `proofHash = keccak256(proof)` via raw ECDSA (no personal-sign prefix),
+- Molecule attests over EIP-712 `CoAttestationBinding(requestHash, verifierId, proofHash)`.
 
 ### Lifecycle behavior
-- First link writes initial active DID records with version `1`.
+- First link writes initial active DID record with version `1`.
 - DID rotation deactivates previous active hash, activates new hash, increments version, and emits lifecycle events.
-- Re-linking an already-active DID is a no-op (skips redundant writes/events).
+- Re-linking an already-active DID is a benign no-op for storage mutation, but still consumes `requestId`.
 
 ### Test coverage
 Focused suites for the DID registry are under:
