@@ -2,7 +2,6 @@
 pragma solidity ^0.8.33;
 
 import {Test} from "forge-std-1.12.0/src/Test.sol";
-import {Strings} from "@openzeppelin-contracts-5.6.0/utils/Strings.sol";
 import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967Proxy.sol";
 
 import {LabNFT} from "src/NFT/LabNFT721A.sol";
@@ -14,16 +13,18 @@ import {OnChainLab} from "src/OnChainLab.sol";
 import {OclDerivationConfig} from "src/core/OclDerivationConfig.sol";
 
 import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.sol";
+import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
 import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
+import {OdfCoAttestVerifier} from "src/identity/OdfCoAttestVerifier.sol";
 import {
-    DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
-    DID_REGISTRY_LINK_ODF_DATA_ROOM_REQUEST_TYPEHASH,
-    DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
     DID_REGISTRY_PROVIDER_ODF,
     DID_REGISTRY_SUBJECT_ACCOUNT,
     DID_REGISTRY_SUBJECT_DATA_ROOM,
-    MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
-    MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION
+    ODF_CO_ATTEST_VERIFIER_ID,
+    CO_ATTESTATION_BINDING_TYPEHASH,
+    ODF_CO_ATTEST_VERIFIER_EIP712_NAME,
+    ODF_CO_ATTEST_VERIFIER_EIP712_VERSION,
+    DID_REGISTRY_EIP712_DOMAIN_TYPEHASH
 } from "src/types/Constants.sol";
 
 contract MockEntryPoint {
@@ -37,10 +38,10 @@ contract MoleculeOclDidRegistryFlowTest is Test {
     address internal relayer;
     address internal moleculeRegistryAttestor;
 
-    uint256 internal accountDidKey;
-    address internal accountDidSigner;
-    uint256 internal dataRoomDidKey;
-    address internal dataRoomDidSigner;
+    uint256 internal kamuKey;
+    address internal kamuAddr;
+    uint256 internal moleculeKey;
+    address internal moleculeAddr;
 
     LabNFT internal labNft;
     ERC6551Registry internal erc6551Registry;
@@ -49,6 +50,7 @@ contract MoleculeOclDidRegistryFlowTest is Test {
     OnChainLabFactory internal onChainLabFactory;
     OclDerivationConfig internal oclDerivationConfig;
     MoleculeOclDidRegistry internal didRegistry;
+    OdfCoAttestVerifier internal odfVerifier;
 
     function setUp() public {
         deployer = makeAddr("deployer");
@@ -56,8 +58,8 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         relayer = makeAddr("relayer");
         moleculeRegistryAttestor = makeAddr("moleculeRegistryAttestor");
 
-        (accountDidSigner, accountDidKey) = makeAddrAndKey("account-did-signer");
-        (dataRoomDidSigner, dataRoomDidKey) = makeAddrAndKey("dataroom-did-signer");
+        (kamuAddr, kamuKey) = makeAddrAndKey("kamu-attester");
+        (moleculeAddr, moleculeKey) = makeAddrAndKey("molecule-attester");
 
         vm.startPrank(deployer);
         labNft = new LabNFT();
@@ -82,92 +84,143 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         labNft.setDerivationConfig(address(oclDerivationConfig));
         onChainLabFactory.setDerivationConfig(address(oclDerivationConfig));
 
-        MoleculeOclDidRegistry implementation = new MoleculeOclDidRegistry();
+        // Deploy registry
+        MoleculeOclDidRegistry registryImpl = new MoleculeOclDidRegistry();
         bytes memory initData = abi.encodeCall(MoleculeOclDidRegistry.initialize, (deployer, relayer));
-        ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
+        ERC1967Proxy proxy = new ERC1967Proxy(address(registryImpl), initData);
         didRegistry = MoleculeOclDidRegistry(address(proxy));
+
+        // Deploy OdfCoAttestVerifier
+        odfVerifier = new OdfCoAttestVerifier(kamuAddr, moleculeAddr, deployer);
+
+        // Wire verifier to registry for both subjects
+        didRegistry.setVerifier(
+            DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(odfVerifier))
+        );
+        didRegistry.setVerifier(
+            DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, IDidVerifier(address(odfVerifier))
+        );
+
         vm.stopPrank();
     }
 
-    function _signRequest(IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req)
-        internal
-        view
-        returns (IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs)
-    {
-        bytes32 digest = _digestForVerifier(req, address(didRegistry));
-        (uint8 va, bytes32 ra, bytes32 sa) = vm.sign(accountDidKey, digest);
-        (uint8 vd, bytes32 rd, bytes32 sd) = vm.sign(dataRoomDidKey, digest);
-        sigs.accountSig = abi.encodePacked(ra, sa, va);
-        sigs.dataRoomSig = abi.encodePacked(rd, sd, vd);
+    // ============================================================================
+    // HELPERS
+    // ============================================================================
+
+    function _signKamu(bytes32 proofHash) internal view returns (bytes memory) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(kamuKey, proofHash);
+        return abi.encodePacked(r, s, v);
     }
 
-    function _digestForVerifier(IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req, address verifyingContract)
-        internal
-        view
-        returns (bytes32)
-    {
-        bytes32 structHash = keccak256(
+    function _signMolecule(bytes32 requestHash, bytes32 proofHash) internal view returns (bytes memory) {
+        bytes32 bindingHash =
+            keccak256(abi.encode(CO_ATTESTATION_BINDING_TYPEHASH, requestHash, ODF_CO_ATTEST_VERIFIER_ID, proofHash));
+        bytes32 domainSeparator = keccak256(
             abi.encode(
-                DID_REGISTRY_LINK_ODF_DATA_ROOM_REQUEST_TYPEHASH,
-                req.oclId,
+                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+                keccak256(bytes(ODF_CO_ATTEST_VERIFIER_EIP712_NAME)),
+                keccak256(bytes(ODF_CO_ATTEST_VERIFIER_EIP712_VERSION)),
+                block.chainid,
+                address(odfVerifier)
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, bindingHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(moleculeKey, digest);
+        return abi.encodePacked(r, s, v);
+    }
+
+    function _hashRequest(IMoleculeOclDidRegistry.LinkDidRequest memory req) internal pure returns (bytes32) {
+        return keccak256(
+            abi.encode(
                 keccak256(
-                    abi.encode(
-                        DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
-                        keccak256(bytes(req.info.accountDid)),
-                        keccak256(bytes(req.info.dataRoomDid))
-                    )
+                    "LinkDidRequest(bytes32 oclId,bytes32 provider,bytes32 subject,string did,bytes32 requestId,uint256 deadline)"
                 ),
+                req.oclId,
+                req.provider,
+                req.subject,
+                keccak256(bytes(req.did)),
                 req.requestId,
                 req.deadline
             )
         );
-        bytes32 domainSeparator = keccak256(
-            abi.encode(
-                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
-                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME)),
-                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION)),
-                block.chainid,
-                verifyingContract
-            )
-        );
-        return keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
     }
 
-    function _didFromAddress(address signer) internal view returns (string memory) {
-        return string.concat("did:pkh:eip155:", vm.toString(block.chainid), ":", Strings.toChecksumHexString(signer));
+    function _buildAttestations(bytes memory kamuSig, bytes memory moleculeSig)
+        internal
+        pure
+        returns (IMoleculeOclDidRegistry.LinkDidAttestation[] memory)
+    {
+        IMoleculeOclDidRegistry.LinkDidAttestation[] memory a = new IMoleculeOclDidRegistry.LinkDidAttestation[](2);
+        a[0] = IMoleculeOclDidRegistry.LinkDidAttestation({verifierId: ODF_CO_ATTEST_VERIFIER_ID, signature: kamuSig});
+        a[1] =
+            IMoleculeOclDidRegistry.LinkDidAttestation({verifierId: ODF_CO_ATTEST_VERIFIER_ID, signature: moleculeSig});
+        return a;
     }
+
+    // ============================================================================
+    // FULL FLOW: MINT -> CREATE -> LINK DID BATCH
+    // ============================================================================
 
     function test_Flow_MintCreateThenBindDid() public {
         vm.prank(user);
         (address account,) = onChainLabFactory.mintAndCreateAccount(user);
         bytes32 oclId = OnChainLab(payable(account)).oclId();
 
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = IMoleculeOclDidRegistry.LinkOdfDataRoomRequest({
+        string memory accountDid = "did:odf:ed25519:z6MkhaXgBZDvotAccount";
+        string memory dataRoomDid = "did:odf:ed25519:z6MkhaXgBZDvotDataRoom";
+        bytes memory proof = hex"ed2551900aabbcc0";
+        bytes32 proofHash = keccak256(proof);
+
+        // Build batch requests
+        IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](2);
+        reqs[0] = IMoleculeOclDidRegistry.LinkDidRequest({
             oclId: oclId,
-            info: IMoleculeOclDidRegistry.OdfDataRoomInfo({
-                accountDid: _didFromAddress(accountDidSigner), dataRoomDid: _didFromAddress(dataRoomDidSigner)
-            }),
-            requestId: keccak256("flow-request-1"),
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: accountDid,
+            requestId: keccak256("flow-req-account"),
             deadline: block.timestamp + 1 days
         });
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+        reqs[1] = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclId,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_DATA_ROOM,
+            did: dataRoomDid,
+            requestId: keccak256("flow-req-dataroom"),
+            deadline: block.timestamp + 1 days
+        });
+
+        bytes[] memory proofs = new bytes[](2);
+        proofs[0] = proof;
+        proofs[1] = proof;
+
+        // Build attestations for each request
+        IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
+            new IMoleculeOclDidRegistry.LinkDidAttestation[][](2);
+
+        bytes32 reqHash0 = _hashRequest(reqs[0]);
+        bytes32 reqHash1 = _hashRequest(reqs[1]);
+
+        attestations[0] = _buildAttestations(_signKamu(proofHash), _signMolecule(reqHash0, proofHash));
+        attestations[1] = _buildAttestations(_signKamu(proofHash), _signMolecule(reqHash1, proofHash));
 
         vm.prank(relayer);
-        didRegistry.linkOdfDataRoom(req, sigs);
+        didRegistry.linkDidBatch(reqs, proofs, attestations);
 
-        bytes32 expectedAccountHash = keccak256(bytes(req.info.accountDid));
-        bytes32 expectedDataRoomHash = keccak256(bytes(req.info.dataRoomDid));
+        // Verify results
         assertEq(
-            didRegistry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
-            expectedAccountHash,
-            "account did hash mismatch"
+            didRegistry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            accountDid,
+            "account DID mismatch"
         );
         assertEq(
-            didRegistry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
-            expectedDataRoomHash,
-            "data room did hash mismatch"
+            didRegistry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
+            dataRoomDid,
+            "data room DID mismatch"
         );
-        assertTrue(didRegistry.usedRequestId(req.requestId), "request id should be consumed");
+        assertTrue(didRegistry.usedRequestId(keccak256("flow-req-account")), "account requestId not consumed");
+        assertTrue(didRegistry.usedRequestId(keccak256("flow-req-dataroom")), "dataroom requestId not consumed");
     }
 
     function test_RevertWhen_FlowUsesWrongDomainVerifier() public {
@@ -175,23 +228,148 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         (address account,) = onChainLabFactory.mintAndCreateAccount(user);
         bytes32 oclId = OnChainLab(payable(account)).oclId();
 
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = IMoleculeOclDidRegistry.LinkOdfDataRoomRequest({
+        bytes memory proof = hex"ed2551900aabbcc0";
+        bytes32 proofHash = keccak256(proof);
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = IMoleculeOclDidRegistry.LinkDidRequest({
             oclId: oclId,
-            info: IMoleculeOclDidRegistry.OdfDataRoomInfo({
-                accountDid: _didFromAddress(accountDidSigner), dataRoomDid: _didFromAddress(dataRoomDidSigner)
-            }),
-            requestId: keccak256("flow-request-invalid-domain"),
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: "did:odf:ed25519:wrongdomain",
+            requestId: keccak256("flow-req-wrongdomain"),
             deadline: block.timestamp + 1 days
         });
-        bytes32 badDigest = _digestForVerifier(req, address(0xBEEF));
-        (uint8 va, bytes32 ra, bytes32 sa) = vm.sign(accountDidKey, badDigest);
-        (uint8 vd, bytes32 rd, bytes32 sd) = vm.sign(dataRoomDidKey, badDigest);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures({
-            accountSig: abi.encodePacked(ra, sa, va), dataRoomSig: abi.encodePacked(rd, sd, vd)
-        });
+
+        bytes32 requestHash = _hashRequest(req);
+        bytes memory kamuSig = _signKamu(proofHash);
+
+        // Molecule signs under wrong domain (address(0xBEEF) instead of odfVerifier)
+        bytes32 bindingHash =
+            keccak256(abi.encode(CO_ATTESTATION_BINDING_TYPEHASH, requestHash, ODF_CO_ATTEST_VERIFIER_ID, proofHash));
+        bytes32 wrongDomain = keccak256(
+            abi.encode(
+                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+                keccak256(bytes(ODF_CO_ATTEST_VERIFIER_EIP712_NAME)),
+                keccak256(bytes(ODF_CO_ATTEST_VERIFIER_EIP712_VERSION)),
+                block.chainid,
+                address(0xBEEF)
+            )
+        );
+        bytes32 wrongDigest = keccak256(abi.encodePacked("\x19\x01", wrongDomain, bindingHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(moleculeKey, wrongDigest);
+        bytes memory badMolecSig = abi.encodePacked(r, s, v);
+
+        IMoleculeOclDidRegistry.LinkDidAttestation[] memory attestations = _buildAttestations(kamuSig, badMolecSig);
 
         vm.expectRevert();
         vm.prank(relayer);
-        didRegistry.linkOdfDataRoom(req, sigs);
+        didRegistry.linkDid(req, proof, attestations);
+    }
+
+    function test_Flow_LinkDidBatch_AccountAndDataRoom() public {
+        vm.prank(user);
+        (address account,) = onChainLabFactory.mintAndCreateAccount(user);
+        bytes32 oclId = OnChainLab(payable(account)).oclId();
+
+        string memory accountDid = "did:odf:ed25519:batchAcct";
+        string memory dataRoomDid = "did:odf:ed25519:batchDR";
+        bytes memory proof = hex"ba7c1100ff";
+        bytes32 proofHash = keccak256(proof);
+
+        IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](2);
+        reqs[0] = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclId,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: accountDid,
+            requestId: keccak256("batch-acct"),
+            deadline: block.timestamp + 1 days
+        });
+        reqs[1] = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclId,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_DATA_ROOM,
+            did: dataRoomDid,
+            requestId: keccak256("batch-dr"),
+            deadline: block.timestamp + 1 days
+        });
+
+        bytes[] memory proofs = new bytes[](2);
+        proofs[0] = proof;
+        proofs[1] = proof;
+
+        IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
+            new IMoleculeOclDidRegistry.LinkDidAttestation[][](2);
+        attestations[0] = _buildAttestations(_signKamu(proofHash), _signMolecule(_hashRequest(reqs[0]), proofHash));
+        attestations[1] = _buildAttestations(_signKamu(proofHash), _signMolecule(_hashRequest(reqs[1]), proofHash));
+
+        vm.prank(relayer);
+        didRegistry.linkDidBatch(reqs, proofs, attestations);
+
+        assertEq(didRegistry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT), accountDid);
+        assertEq(
+            didRegistry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM), dataRoomDid
+        );
+    }
+
+    function test_Flow_RotateDidViaNewBatch() public {
+        vm.prank(user);
+        (address account,) = onChainLabFactory.mintAndCreateAccount(user);
+        bytes32 oclId = OnChainLab(payable(account)).oclId();
+
+        bytes memory proof = hex"aabb001122";
+        bytes32 proofHash = keccak256(proof);
+
+        // Initial link
+        IMoleculeOclDidRegistry.LinkDidRequest memory req1 = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclId,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: "did:odf:ed25519:original",
+            requestId: keccak256("rotate-1"),
+            deadline: block.timestamp + 1 days
+        });
+
+        bytes32 reqHash1 = _hashRequest(req1);
+        IMoleculeOclDidRegistry.LinkDidAttestation[] memory att1 =
+            _buildAttestations(_signKamu(proofHash), _signMolecule(reqHash1, proofHash));
+
+        vm.prank(relayer);
+        didRegistry.linkDid(req1, proof, att1);
+
+        assertEq(
+            didRegistry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            "did:odf:ed25519:original"
+        );
+
+        // Rotate
+        bytes memory proof2 = hex"ccdd001122";
+        bytes32 proofHash2 = keccak256(proof2);
+        IMoleculeOclDidRegistry.LinkDidRequest memory req2 = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclId,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: "did:odf:ed25519:rotated",
+            requestId: keccak256("rotate-2"),
+            deadline: block.timestamp + 1 days
+        });
+
+        bytes32 reqHash2 = _hashRequest(req2);
+        IMoleculeOclDidRegistry.LinkDidAttestation[] memory att2 =
+            _buildAttestations(_signKamu(proofHash2), _signMolecule(reqHash2, proofHash2));
+
+        vm.prank(relayer);
+        didRegistry.linkDid(req2, proof2, att2);
+
+        assertEq(
+            didRegistry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            "did:odf:ed25519:rotated"
+        );
+
+        // Verify old is deactivated
+        bytes32 oldHash = keccak256(bytes("did:odf:ed25519:original"));
+        (, bool oldActive,,,,,) =
+            didRegistry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, oldHash);
+        assertFalse(oldActive, "old DID should be deactivated after rotation");
     }
 }

@@ -7,134 +7,109 @@ import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967P
 import {IAccessControl} from "@openzeppelin-contracts-5.6.0/access/IAccessControl.sol";
 import {Initializable} from "@openzeppelin-contracts-5.6.0/proxy/utils/Initializable.sol";
 import {Pausable} from "@openzeppelin-contracts-5.6.0/utils/Pausable.sol";
-import {Strings} from "@openzeppelin-contracts-5.6.0/utils/Strings.sol";
 
 import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.sol";
+import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
 import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
 import {MockUpgradedMoleculeOclDidRegistry} from "test/mock/MockUpgradedMoleculeOclDidRegistry.sol";
+import {MockDidVerifier} from "test/mock/MockDidVerifier.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {
-    DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
-    DID_REGISTRY_LINK_ODF_DATA_ROOM_REQUEST_TYPEHASH,
-    DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+    DID_REGISTRY_LINK_DID_REQUEST_TYPEHASH,
     DID_REGISTRY_PROVIDER_ODF,
     DID_REGISTRY_SUBJECT_ACCOUNT,
-    DID_REGISTRY_SUBJECT_DATA_ROOM,
-    MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
-    MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION
+    DID_REGISTRY_SUBJECT_DATA_ROOM
 } from "src/types/Constants.sol";
 
 contract MoleculeOclDidRegistryTest is Test {
     address internal admin;
     address internal relayer;
-    uint256 internal accountDidKey;
-    address internal accountDidSigner;
-    uint256 internal dataRoomDidKey;
-    address internal dataRoomDidSigner;
-
     address internal randomUser;
 
     MoleculeOclDidRegistry internal implementation;
     MoleculeOclDidRegistry internal registry;
+    MockDidVerifier internal mockVerifier;
 
     function setUp() public {
         admin = makeAddr("admin");
         relayer = makeAddr("relayer");
         randomUser = makeAddr("random-user");
 
-        (accountDidSigner, accountDidKey) = makeAddrAndKey("account-did-signer");
-        (dataRoomDidSigner, dataRoomDidKey) = makeAddrAndKey("dataroom-did-signer");
-
         implementation = new MoleculeOclDidRegistry();
         bytes memory initData = abi.encodeCall(MoleculeOclDidRegistry.initialize, (admin, relayer));
         ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
         registry = MoleculeOclDidRegistry(address(proxy));
+
+        mockVerifier = new MockDidVerifier();
+
+        // Register mock verifier for ODF provider subjects
+        vm.startPrank(admin);
+        registry.setVerifier(
+            DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(mockVerifier))
+        );
+        registry.setVerifier(
+            DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, IDidVerifier(address(mockVerifier))
+        );
+        vm.stopPrank();
     }
+
+    // ============================================================================
+    // HELPERS
+    // ============================================================================
 
     function _buildRequest(
         bytes32 oclId,
-        string memory accountDid,
-        string memory dataRoomDid,
+        string memory did,
+        bytes32 provider,
+        bytes32 subject,
         bytes32 requestId,
         uint256 ttl
-    ) internal view returns (IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req) {
+    ) internal view returns (IMoleculeOclDidRegistry.LinkDidRequest memory req) {
         req.oclId = oclId;
-        req.info = IMoleculeOclDidRegistry.OdfDataRoomInfo({accountDid: accountDid, dataRoomDid: dataRoomDid});
+        req.provider = provider;
+        req.subject = subject;
+        req.did = did;
         req.requestId = requestId;
         req.deadline = block.timestamp + ttl;
     }
 
-    function _signRequest(IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req)
+    function _buildAccountRequest(bytes32 oclId, string memory did, bytes32 requestId, uint256 ttl)
         internal
         view
-        returns (IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs)
+        returns (IMoleculeOclDidRegistry.LinkDidRequest memory)
     {
-        return _signRequestWithKeys(req, accountDidKey, dataRoomDidKey);
+        return _buildRequest(oclId, did, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, requestId, ttl);
     }
 
-    function _signRequestWithKeys(
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req,
-        uint256 accountKey,
-        uint256 dataRoomKey
-    ) internal view returns (IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs) {
-        bytes32 digest = _digest(req);
-        (uint8 va, bytes32 ra, bytes32 sa) = vm.sign(accountKey, digest);
-        sigs.accountSig = abi.encodePacked(ra, sa, va);
-
-        (uint8 vd, bytes32 rd, bytes32 sd) = vm.sign(dataRoomKey, digest);
-        sigs.dataRoomSig = abi.encodePacked(rd, sd, vd);
+    function _emptyProof() internal pure returns (bytes memory) {
+        return hex"deadbeef";
     }
 
-    function _digest(IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req) internal view returns (bytes32) {
-        bytes32 structHash = keccak256(
-            abi.encode(
-                DID_REGISTRY_LINK_ODF_DATA_ROOM_REQUEST_TYPEHASH,
-                req.oclId,
-                keccak256(
-                    abi.encode(
-                        DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
-                        keccak256(bytes(req.info.accountDid)),
-                        keccak256(bytes(req.info.dataRoomDid))
-                    )
-                ),
-                req.requestId,
-                req.deadline
-            )
-        );
-
-        bytes32 domainSeparator = keccak256(
-            abi.encode(
-                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
-                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME)),
-                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION)),
-                block.chainid,
-                address(registry)
-            )
-        );
-        return keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+    function _emptyAttestations() internal pure returns (IMoleculeOclDidRegistry.LinkDidAttestation[] memory) {
+        return new IMoleculeOclDidRegistry.LinkDidAttestation[](0);
     }
 
     function _validOclId(uint256 n) internal pure returns (bytes32) {
         return OclIdLib.deriveEvmOclId(address(uint160(n)));
     }
 
-    function _didFromAddress(address signer) internal view returns (string memory) {
-        return string.concat("did:pkh:eip155:", vm.toString(block.chainid), ":", Strings.toChecksumHexString(signer));
+    function _hashRequest(IMoleculeOclDidRegistry.LinkDidRequest memory req) internal pure returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                DID_REGISTRY_LINK_DID_REQUEST_TYPEHASH,
+                req.oclId,
+                req.provider,
+                req.subject,
+                keccak256(bytes(req.did)),
+                req.requestId,
+                req.deadline
+            )
+        );
     }
 
-    function _didLowerCaseFromAddress(address signer) internal view returns (string memory) {
-        bytes memory checksummed = bytes(Strings.toChecksumHexString(signer));
-        bytes memory lower = new bytes(checksummed.length);
-        for (uint256 i = 0; i < checksummed.length; i++) {
-            bytes1 char = checksummed[i];
-            if (char >= "A" && char <= "Z") {
-                lower[i] = bytes1(uint8(char) + 32);
-            } else {
-                lower[i] = char;
-            }
-        }
-        return string.concat("did:pkh:eip155:", vm.toString(block.chainid), ":", string(lower));
-    }
+    // ============================================================================
+    // INITIALIZATION TESTS
+    // ============================================================================
 
     function test_Initialize_GrantsExpectedRoles() public view {
         assertTrue(registry.hasRole(registry.DEFAULT_ADMIN_ROLE(), admin), "admin role missing");
@@ -161,6 +136,10 @@ contract MoleculeOclDidRegistryTest is Test {
         new ERC1967Proxy(address(impl), initData);
     }
 
+    // ============================================================================
+    // UPGRADE TESTS
+    // ============================================================================
+
     function test_RevertWhen_UnauthorizedUpgrade() public {
         MockUpgradedMoleculeOclDidRegistry upgraded = new MockUpgradedMoleculeOclDidRegistry();
         vm.expectRevert(
@@ -173,21 +152,18 @@ contract MoleculeOclDidRegistryTest is Test {
     }
 
     function test_UpgradeToAndCall_AuthorizedAndStatePreserved() public {
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(101),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(777)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+        bytes32 oclId = _validOclId(101);
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, "did:example:123", bytes32(uint256(777)), 1 days);
 
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
 
-        bytes32 activeBefore =
-            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
+        bytes32 activeBefore = registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
         assertTrue(activeBefore != bytes32(0), "pre-upgrade state not written");
+
+        string memory didBefore = registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
+        assertEq(didBefore, "did:example:123", "getActiveDid mismatch before upgrade");
 
         MockUpgradedMoleculeOclDidRegistry upgraded = new MockUpgradedMoleculeOclDidRegistry();
         vm.prank(admin);
@@ -196,255 +172,223 @@ contract MoleculeOclDidRegistryTest is Test {
         MockUpgradedMoleculeOclDidRegistry proxiedUpgraded = MockUpgradedMoleculeOclDidRegistry(address(registry));
         assertEq(proxiedUpgraded.getVersion(), "v2.0.0-registry", "upgrade did not take effect");
         assertEq(
-            proxiedUpgraded.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            proxiedUpgraded.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
             activeBefore,
             "state drift after upgrade"
         );
+        assertEq(
+            proxiedUpgraded.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            "did:example:123",
+            "getActiveDid mismatch after upgrade"
+        );
     }
 
+    // ============================================================================
+    // SHARED CONTROLS (deadline, replay, oclId validation)
+    // ============================================================================
+
     function test_RevertWhen_ExpiredRequest() public {
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(102),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(778)),
-            0
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(_validOclId(102), "did:example:expired", bytes32(uint256(778)), 0);
 
         vm.warp(block.timestamp + 1);
         vm.expectRevert(
             abi.encodeWithSelector(MoleculeOclDidRegistry.RequestExpired.selector, req.deadline, block.timestamp)
         );
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
     }
 
     function test_RevertWhen_ReusedRequestId() public {
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(103),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(779)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(_validOclId(103), "did:example:replay1", bytes32(uint256(779)), 1 days);
 
         vm.startPrank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
         vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.RequestAlreadyUsed.selector, req.requestId));
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
         vm.stopPrank();
     }
 
-    function test_RevertWhen_InvalidDidPrefix() public {
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(104),
-            "did:bad:eip155:1:0xC945C7Ee6360eb2375FB2ABcAEAD114AB4ac733B",
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(780)),
+    function test_RevertWhen_EmptyDidString() public {
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            _validOclId(170),
+            "",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8000)),
             1 days
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
 
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidDidFormat.selector, req.info.accountDid));
+        vm.expectRevert(MoleculeOclDidRegistry.EmptyDid.selector);
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
     }
 
-    function test_RevertWhen_InvalidDidChecksum() public {
-        string memory lowerCaseDid = _didLowerCaseFromAddress(accountDidSigner);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(105), lowerCaseDid, _didFromAddress(dataRoomDidSigner), bytes32(uint256(781)), 1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
-
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidDidChecksum.selector, req.info.accountDid));
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-    }
-
-    function test_RevertWhen_DidChainIdIsZero() public {
-        string memory zeroChainIdDid = string.concat("did:pkh:eip155:0:", Strings.toChecksumHexString(accountDidSigner));
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(1051), zeroChainIdDid, _didFromAddress(dataRoomDidSigner), bytes32(uint256(7811)), 1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
-
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidDidChainId.selector, req.info.accountDid));
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-    }
-
-    /// @notice DIDs with a non-local chain ID are accepted (chain ID is format-validated only).
-    function test_Link_AcceptsCrossChainDid() public {
-        uint256 otherChainId = block.chainid == 1 ? 8453 : 1;
-        string memory crossChainAccountDid = string.concat(
-            "did:pkh:eip155:", vm.toString(otherChainId), ":", Strings.toChecksumHexString(accountDidSigner)
-        );
-        string memory crossChainDataRoomDid = string.concat(
-            "did:pkh:eip155:", vm.toString(otherChainId), ":", Strings.toChecksumHexString(dataRoomDidSigner)
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(1052), crossChainAccountDid, crossChainDataRoomDid, bytes32(uint256(7812)), 1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
-
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-
-        bytes32 accountHash = keccak256(bytes(crossChainAccountDid));
-        assertEq(
-            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
-            accountHash,
-            "cross-chain DID should be accepted"
-        );
-    }
-
-    function test_RevertWhen_SignatureDoesNotMatchDid() public {
-        (address wrongSigner,) = makeAddrAndKey("wrong-signer");
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(106),
-            _didFromAddress(wrongSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(782)),
+    function test_RevertWhen_ZeroOclId() public {
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            bytes32(0),
+            "did:example:zero",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8001)),
             1 days
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
 
-        vm.expectRevert();
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, bytes32(0)));
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
     }
 
-    function test_Link_FirstWriteSetsActiveHashesAndVersion() public {
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(107),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(783)),
+    function test_RevertWhen_OclIdHasNonZeroPadding() public {
+        bytes32 dirtyPadding = bytes32(
+            uint256(0x01) << 248 | uint256(0x01) << 240 | uint256(0xFF) << 232
+                | uint256(uint160(0x1111111111111111111111111111111111111111))
+        );
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            dirtyPadding,
+            "did:example:dirty",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8002)),
             1 days
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
 
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, dirtyPadding));
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-
-        bytes32 accountHash = keccak256(bytes(req.info.accountDid));
-        bytes32 dataRoomHash = keccak256(bytes(req.info.dataRoomDid));
-        assertEq(
-            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
-            accountHash,
-            "account did hash mismatch"
-        );
-        assertEq(
-            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
-            dataRoomHash,
-            "data room did hash mismatch"
-        );
-
-        (bool accountActive, uint64 accountVersion,) =
-            registry.didRecord(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, accountHash);
-        assertTrue(accountActive, "account record not active");
-        assertEq(accountVersion, 1, "account version mismatch");
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
     }
 
-    function test_Link_RelinkMarksOldInactiveAndIncrementsVersion() public {
-        bytes32 oclId = _validOclId(108);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req1 = _buildRequest(
-            oclId, _didFromAddress(accountDidSigner), _didFromAddress(dataRoomDidSigner), bytes32(uint256(784)), 1 days
+    function test_RevertWhen_OclIdHasZeroVersion() public {
+        bytes32 zeroVersion =
+            bytes32(uint256(0x01) << 240 | uint256(uint160(0x1111111111111111111111111111111111111111)));
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            zeroVersion,
+            "did:example:zv",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8003)),
+            1 days
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs1 = _signRequest(req1);
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req1, sigs1);
 
-        (address newAccountSigner, uint256 newAccountKey) = makeAddrAndKey("account-did-signer-v2");
-        string memory rotatedAccountDid = _didFromAddress(newAccountSigner);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req2 =
-            _buildRequest(oclId, rotatedAccountDid, _didFromAddress(dataRoomDidSigner), bytes32(uint256(785)), 1 days);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs2 =
-            _signRequestWithKeys(req2, newAccountKey, dataRoomDidKey);
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, zeroVersion));
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req2, sigs2);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+    }
 
-        bytes32 oldHash = keccak256(bytes(req1.info.accountDid));
-        bytes32 newHash = keccak256(bytes(rotatedAccountDid));
+    function test_RevertWhen_OclIdHasZeroNamespace() public {
+        bytes32 zeroNamespace =
+            bytes32(uint256(0x01) << 248 | uint256(uint160(0x1111111111111111111111111111111111111111)));
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            zeroNamespace,
+            "did:example:zn",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8004)),
+            1 days
+        );
+
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, zeroNamespace));
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+    }
+
+    function test_Link_AcceptsUnknownNonZeroVersion() public {
+        bytes32 futureVersion = bytes32(
+            uint256(0xFF) << 248 | uint256(0x01) << 240 | uint256(uint160(0x1111111111111111111111111111111111111111))
+        );
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            futureVersion,
+            "did:example:fv",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8006)),
+            1 days
+        );
+
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        bytes32 didHash = keccak256(bytes("did:example:fv"));
         assertEq(
-            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
-            newHash,
-            "active account hash mismatch"
+            registry.activeDidHash(futureVersion, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            didHash,
+            "future version oclId should be accepted"
         );
-
-        (bool oldActive, uint64 oldVersion,) =
-            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, oldHash);
-        (bool newActive, uint64 newVersion,) =
-            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, newHash);
-        assertFalse(oldActive, "old account hash should be inactive");
-        assertEq(oldVersion, 1, "old account version mismatch");
-        assertTrue(newActive, "new account hash should be active");
-        assertEq(newVersion, 2, "new account version mismatch");
     }
 
-    /// @notice Re-linking identical DIDs for both subjects reverts to avoid burning request IDs.
-    function test_RevertWhen_RelinkWithSameDidsBothNoOp() public {
-        bytes32 oclId = _validOclId(1081);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req1 = _buildRequest(
-            oclId, _didFromAddress(accountDidSigner), _didFromAddress(dataRoomDidSigner), bytes32(uint256(7841)), 1 days
+    function test_Link_AcceptsUnknownNonZeroNamespace() public {
+        bytes32 futureNamespace = bytes32(
+            uint256(0x01) << 248 | uint256(0xFF) << 240 | uint256(uint160(0x1111111111111111111111111111111111111111))
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs1 = _signRequest(req1);
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req1, sigs1);
-
-        vm.warp(block.timestamp + 100);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req2 = _buildRequest(
-            oclId, _didFromAddress(accountDidSigner), _didFromAddress(dataRoomDidSigner), bytes32(uint256(7842)), 1 days
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            futureNamespace,
+            "did:example:fn",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8007)),
+            1 days
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs2 = _signRequest(req2);
 
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.LinkNoOp.selector, oclId, req2.requestId));
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req2, sigs2);
-    }
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
 
-    /// @notice Partial mutation succeeds: same account DID but rotated data room DID is not a no-op.
-    function test_Link_PartialRotation_OnlyDataRoomChanged() public {
-        bytes32 oclId = _validOclId(1082);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req1 = _buildRequest(
-            oclId, _didFromAddress(accountDidSigner), _didFromAddress(dataRoomDidSigner), bytes32(uint256(7843)), 1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs1 = _signRequest(req1);
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req1, sigs1);
-
-        // Rotate data room DID only, keep account DID the same.
-        (address newDataRoomSigner, uint256 newDataRoomKey) = makeAddrAndKey("dataroom-did-signer-v2");
-        string memory rotatedDataRoomDid = _didFromAddress(newDataRoomSigner);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req2 =
-            _buildRequest(oclId, _didFromAddress(accountDidSigner), rotatedDataRoomDid, bytes32(uint256(7844)), 1 days);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs2 =
-            _signRequestWithKeys(req2, accountDidKey, newDataRoomKey);
-
-        // Should succeed because data room DID changed (partial mutation is not a no-op).
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req2, sigs2);
-
-        bytes32 newDataRoomHash = keccak256(bytes(rotatedDataRoomDid));
+        bytes32 didHash = keccak256(bytes("did:example:fn"));
         assertEq(
-            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
-            newDataRoomHash,
-            "data room DID should be rotated"
+            registry.activeDidHash(futureNamespace, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            didHash,
+            "future namespace oclId should be accepted"
         );
     }
+
+    function test_Link_AcceptsValidPackedEvmOclId() public {
+        bytes32 validId = OclIdLib.deriveEvmOclId(address(uint160(42)));
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(validId, "did:example:evm", bytes32(uint256(8005)), 1 days);
+
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        bytes32 didHash = keccak256(bytes("did:example:evm"));
+        assertEq(
+            registry.activeDidHash(validId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            didHash,
+            "valid packed oclId should persist"
+        );
+    }
+
+    function test_Link_AcceptsValidPackedSvmOclId() public {
+        bytes32 svmId = bytes32(
+            uint256(0x01) << 248 | uint256(0x02) << 240 | uint256(uint160(0xABCDabcdABcDabcDaBCDAbcdABcdAbCdABcDABCd))
+        );
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            svmId,
+            "did:example:svm",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8010)),
+            1 days
+        );
+
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        bytes32 didHash = keccak256(bytes("did:example:svm"));
+        assertEq(
+            registry.activeDidHash(svmId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            didHash,
+            "SVM namespace oclId should be accepted"
+        );
+    }
+
+    // ============================================================================
+    // AUTHORIZATION
+    // ============================================================================
 
     function test_RevertWhen_UnauthorizedRelayer() public {
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(109),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(786)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(_validOclId(109), "did:example:unauth", bytes32(uint256(786)), 1 days);
 
         vm.expectRevert(
             abi.encodeWithSelector(
@@ -452,310 +396,576 @@ contract MoleculeOclDidRegistryTest is Test {
             )
         );
         vm.prank(randomUser);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+    }
+
+    function test_SetRelayer_AdminCanRotate() public {
+        address newRelayer = makeAddr("new-relayer");
+        bytes32 oclId = _validOclId(170);
+        IMoleculeOclDidRegistry.LinkDidRequest memory reqOld =
+            _buildAccountRequest(oclId, "did:odf:ed25519:old-relayer", bytes32(uint256(870)), 1 days);
+        IMoleculeOclDidRegistry.LinkDidRequest memory reqNew =
+            _buildAccountRequest(oclId, "did:odf:ed25519:new-relayer", bytes32(uint256(871)), 1 days);
+
+        vm.expectEmit(true, true, false, false, address(registry));
+        emit IMoleculeOclDidRegistry.RelayerUpdated(relayer, newRelayer);
+
+        vm.prank(admin);
+        registry.setRelayer(relayer, newRelayer);
+
+        assertFalse(registry.hasRole(registry.RELAYER_ROLE(), relayer), "old relayer should be revoked");
+        assertTrue(registry.hasRole(registry.RELAYER_ROLE(), newRelayer), "new relayer should be granted");
+
+        vm.expectRevert(
+            abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, relayer, registry.RELAYER_ROLE())
+        );
+        vm.prank(relayer);
+        registry.linkDid(reqOld, _emptyProof(), _emptyAttestations());
+
+        vm.prank(newRelayer);
+        registry.linkDid(reqNew, _emptyProof(), _emptyAttestations());
+
+        assertEq(
+            registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            "did:odf:ed25519:new-relayer",
+            "new relayer should be authorized"
+        );
+    }
+
+    function test_RevertWhen_NonAdminSetsRelayer() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IAccessControl.AccessControlUnauthorizedAccount.selector, randomUser, registry.DEFAULT_ADMIN_ROLE()
+            )
+        );
+        vm.prank(randomUser);
+        registry.setRelayer(relayer, makeAddr("new-relayer"));
+    }
+
+    function test_RevertWhen_SetRelayerToZeroAddress() public {
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidRelayer.selector, address(0)));
+        vm.prank(admin);
+        registry.setRelayer(relayer, address(0));
     }
 
     // ============================================================================
-    // GAS SNAPSHOT TESTS
+    // VERIFIER ROUTING
     // ============================================================================
 
-    function test_Gas_LinkOdfDataRoom_FirstLink() public {
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(201),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(9001)),
+    function test_RevertWhen_NoVerifierConfigured() public {
+        bytes32 unknownProvider = keccak256("unknown");
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            _validOclId(110),
+            "did:example:nover",
+            unknownProvider,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(790)),
             1 days
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
 
-        vm.startSnapshotGas("MoleculeOclDidRegistry_FirstLink");
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                MoleculeOclDidRegistry.NoVerifierConfigured.selector, unknownProvider, DID_REGISTRY_SUBJECT_ACCOUNT
+            )
+        );
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-        uint256 gasUsed = vm.stopSnapshotGas("MoleculeOclDidRegistry_FirstLink");
-        gasUsed;
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
     }
 
-    function test_Gas_LinkOdfDataRoom_RotationRelink() public {
-        bytes32 oclId = _validOclId(202);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req1 = _buildRequest(
-            oclId, _didFromAddress(accountDidSigner), _didFromAddress(dataRoomDidSigner), bytes32(uint256(9002)), 1 days
+    function test_RevertWhen_VerifierReverts() public {
+        mockVerifier.setShouldRevert(true, "verifier-failed");
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(_validOclId(111), "did:example:revert", bytes32(uint256(791)), 1 days);
+
+        vm.expectRevert("verifier-failed");
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        // Reset for other tests
+        mockVerifier.setShouldRevert(false, "");
+    }
+
+    // ============================================================================
+    // SET VERIFIER
+    // ============================================================================
+
+    function test_SetVerifier_AdminCanSet() public {
+        MockDidVerifier newVerifier = new MockDidVerifier();
+
+        vm.expectEmit(true, true, false, true, address(registry));
+        emit IMoleculeOclDidRegistry.VerifierSet(
+            keccak256("new-provider"), keccak256("new-subject"), address(newVerifier)
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs1 = _signRequest(req1);
+
+        vm.prank(admin);
+        registry.setVerifier(keccak256("new-provider"), keccak256("new-subject"), IDidVerifier(address(newVerifier)));
+
+        assertEq(
+            address(registry.verifier(keccak256("new-provider"), keccak256("new-subject"))),
+            address(newVerifier),
+            "verifier not set"
+        );
+    }
+
+    function test_RevertWhen_NonAdminSetsVerifier() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IAccessControl.AccessControlUnauthorizedAccount.selector, randomUser, registry.DEFAULT_ADMIN_ROLE()
+            )
+        );
+        vm.prank(randomUser);
+        registry.setVerifier(
+            DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(mockVerifier))
+        );
+    }
+
+    function test_RevertWhen_SetVerifierZeroAddress() public {
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidVerifier.selector, address(0)));
+        vm.prank(admin);
+        registry.setVerifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(0)));
+    }
+
+    function test_SetVerifier_CanReplaceExisting() public {
+        MockDidVerifier newVerifier = new MockDidVerifier();
+        vm.prank(admin);
+        registry.setVerifier(
+            DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(newVerifier))
+        );
+
+        assertEq(
+            address(registry.verifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT)),
+            address(newVerifier),
+            "verifier not replaced"
+        );
+    }
+
+    // ============================================================================
+    // LINK DID — STORAGE
+    // ============================================================================
+
+    function test_LinkDid_StoresDidStringInRecord() public {
+        bytes32 oclId = _validOclId(120);
+        string memory did = "did:odf:ed25519:z6MkhaXgBZDvot1Dummy";
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, did, bytes32(uint256(800)), 1 days);
 
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req1, sigs1);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
 
-        (address accountDidSignerV2, uint256 accountDidKeyV2) = makeAddrAndKey("account-did-signer-gas-v2");
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req2 = _buildRequest(
+        bytes32 didHash = keccak256(bytes(did));
+        (string memory storedDid,,,,,,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didHash);
+        assertEq(storedDid, did, "did string mismatch in record");
+    }
+
+    function test_LinkDid_StoresTierInRecord() public {
+        bytes32 oclId = _validOclId(121);
+        string memory did = "did:odf:ed25519:tiertest";
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, did, bytes32(uint256(801)), 1 days);
+
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        bytes32 didHash = keccak256(bytes(did));
+        (,,,, IMoleculeOclDidRegistry.VerificationTier tier,,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didHash);
+        assertEq(uint8(tier), uint8(IMoleculeOclDidRegistry.VerificationTier.CO_ATTESTED), "tier mismatch");
+    }
+
+    function test_LinkDid_StoresProofHashInRecord() public {
+        bytes32 oclId = _validOclId(122);
+        string memory did = "did:odf:ed25519:proofhash";
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, did, bytes32(uint256(802)), 1 days);
+
+        bytes memory proof = hex"aabbccdd1122334455";
+        vm.prank(relayer);
+        registry.linkDid(req, proof, _emptyAttestations());
+
+        bytes32 didHash = keccak256(bytes(did));
+        (,,,,, bytes32 storedProofHash,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didHash);
+        assertEq(storedProofHash, keccak256(proof), "proofHash mismatch");
+    }
+
+    function test_LinkDid_StoresProofBlockNumber() public {
+        bytes32 oclId = _validOclId(123);
+        string memory did = "did:odf:ed25519:blocknum";
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, did, bytes32(uint256(803)), 1 days);
+
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        bytes32 didHash = keccak256(bytes(did));
+        (,,,,,, uint256 storedBlockNumber) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didHash);
+        assertEq(storedBlockNumber, block.number, "proofBlockNumber mismatch");
+    }
+
+    function test_Link_FirstWriteSetsActiveHashesAndVersion() public {
+        bytes32 oclId = _validOclId(107);
+        string memory did = "did:odf:ed25519:first";
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, did, bytes32(uint256(783)), 1 days);
+
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        bytes32 didHash = keccak256(bytes(did));
+        assertEq(
+            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            didHash,
+            "account did hash mismatch"
+        );
+
+        (, bool active, uint64 version,,,,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didHash);
+        assertTrue(active, "account record not active");
+        assertEq(version, 1, "account version mismatch");
+    }
+
+    function test_Link_RelinkMarksOldInactiveAndIncrementsVersion() public {
+        bytes32 oclId = _validOclId(108);
+        string memory did1 = "did:odf:ed25519:link-v1";
+        string memory did2 = "did:odf:ed25519:link-v2";
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req1 =
+            _buildAccountRequest(oclId, did1, bytes32(uint256(784)), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(req1, _emptyProof(), _emptyAttestations());
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req2 =
+            _buildAccountRequest(oclId, did2, bytes32(uint256(785)), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(req2, _emptyProof(), _emptyAttestations());
+
+        bytes32 oldHash = keccak256(bytes(did1));
+        bytes32 newHash = keccak256(bytes(did2));
+
+        assertEq(
+            registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            newHash,
+            "active hash mismatch"
+        );
+
+        (, bool oldActive, uint64 oldVersion,,,,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, oldHash);
+        (, bool newActive, uint64 newVersion,,,,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, newHash);
+        assertFalse(oldActive, "old should be inactive");
+        assertEq(oldVersion, 1, "old version mismatch");
+        assertTrue(newActive, "new should be active");
+        assertEq(newVersion, 2, "new version mismatch");
+    }
+
+    // ============================================================================
+    // GET ACTIVE DID
+    // ============================================================================
+
+    function test_GetActiveDid_ReturnsLinkedDid() public {
+        bytes32 oclId = _validOclId(130);
+        string memory did = "did:odf:ed25519:getactive";
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, did, bytes32(uint256(810)), 1 days);
+
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        string memory activeDid = registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
+        assertEq(activeDid, did, "getActiveDid mismatch");
+    }
+
+    function test_GetActiveDid_ReturnsEmptyWhenNoLink() public view {
+        bytes32 oclId = _validOclId(131);
+        string memory activeDid = registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
+        assertEq(bytes(activeDid).length, 0, "should return empty string for unlinked oclId");
+    }
+
+    function test_GetActiveDid_ReturnsLatestAfterRotation() public {
+        bytes32 oclId = _validOclId(132);
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req1 =
+            _buildAccountRequest(oclId, "did:odf:ed25519:old", bytes32(uint256(811)), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(req1, _emptyProof(), _emptyAttestations());
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req2 =
+            _buildAccountRequest(oclId, "did:odf:ed25519:new", bytes32(uint256(812)), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(req2, _emptyProof(), _emptyAttestations());
+
+        string memory activeDid = registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
+        assertEq(activeDid, "did:odf:ed25519:new", "getActiveDid should return latest");
+    }
+
+    // ============================================================================
+    // BATCH
+    // ============================================================================
+
+    function test_LinkDidBatch_TwoItems_BothLinked() public {
+        bytes32 oclId = _validOclId(140);
+        string memory accountDid = "did:odf:ed25519:batch-account";
+        string memory dataRoomDid = "did:odf:ed25519:batch-dataroom";
+
+        IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](2);
+        reqs[0] = _buildAccountRequest(oclId, accountDid, bytes32(uint256(820)), 1 days);
+        reqs[1] = _buildRequest(
+            oclId, dataRoomDid, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, bytes32(uint256(821)), 1 days
+        );
+
+        bytes[] memory proofs = new bytes[](2);
+        proofs[0] = _emptyProof();
+        proofs[1] = _emptyProof();
+
+        IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
+            new IMoleculeOclDidRegistry.LinkDidAttestation[][](2);
+        attestations[0] = _emptyAttestations();
+        attestations[1] = _emptyAttestations();
+
+        vm.prank(relayer);
+        registry.linkDidBatch(reqs, proofs, attestations);
+
+        assertEq(
+            registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            accountDid,
+            "batch account DID mismatch"
+        );
+        assertEq(
+            registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
+            dataRoomDid,
+            "batch data room DID mismatch"
+        );
+    }
+
+    function test_RevertWhen_BatchContainsDuplicateRequestId() public {
+        bytes32 oclId = _validOclId(141);
+        bytes32 sharedRequestId = bytes32(uint256(822));
+
+        IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](2);
+        reqs[0] = _buildAccountRequest(oclId, "did:odf:ed25519:dup1", sharedRequestId, 1 days);
+        reqs[1] = _buildRequest(
             oclId,
-            _didFromAddress(accountDidSignerV2),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(9003)),
+            "did:odf:ed25519:dup2",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_DATA_ROOM,
+            sharedRequestId,
             1 days
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs2 =
-            _signRequestWithKeys(req2, accountDidKeyV2, dataRoomDidKey);
 
-        vm.startSnapshotGas("MoleculeOclDidRegistry_RotationRelink");
+        bytes[] memory proofs = new bytes[](2);
+        proofs[0] = _emptyProof();
+        proofs[1] = _emptyProof();
+
+        IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
+            new IMoleculeOclDidRegistry.LinkDidAttestation[][](2);
+        attestations[0] = _emptyAttestations();
+        attestations[1] = _emptyAttestations();
+
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.RequestAlreadyUsed.selector, sharedRequestId));
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req2, sigs2);
-        uint256 gasUsed = vm.stopSnapshotGas("MoleculeOclDidRegistry_RotationRelink");
-        gasUsed;
+        registry.linkDidBatch(reqs, proofs, attestations);
     }
 
-    function test_Gas_LinkOdfDataRoom_RevertOnReusedRequestId() public {
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(203),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(9004)),
+    function test_RevertWhen_BatchLengthMismatch() public {
+        IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](2);
+        reqs[0] = _buildAccountRequest(_validOclId(142), "did:odf:ed25519:mm1", bytes32(uint256(830)), 1 days);
+        reqs[1] = _buildAccountRequest(_validOclId(143), "did:odf:ed25519:mm2", bytes32(uint256(831)), 1 days);
+
+        bytes[] memory proofs = new bytes[](1);
+        proofs[0] = _emptyProof();
+
+        IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
+            new IMoleculeOclDidRegistry.LinkDidAttestation[][](2);
+        attestations[0] = _emptyAttestations();
+        attestations[1] = _emptyAttestations();
+
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.BatchLengthMismatch.selector, 2, 1, 2));
+        vm.prank(relayer);
+        registry.linkDidBatch(reqs, proofs, attestations);
+    }
+
+    function test_RevertWhen_BatchEmpty() public {
+        IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](0);
+        bytes[] memory proofs = new bytes[](0);
+        IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
+            new IMoleculeOclDidRegistry.LinkDidAttestation[][](0);
+
+        vm.expectRevert(MoleculeOclDidRegistry.BatchEmpty.selector);
+        vm.prank(relayer);
+        registry.linkDidBatch(reqs, proofs, attestations);
+    }
+
+    function test_LinkDidBatch_Atomicity_RevertsIfAnyFails() public {
+        bytes32 oclId = _validOclId(144);
+
+        // First, consume a requestId
+        IMoleculeOclDidRegistry.LinkDidRequest memory pre =
+            _buildAccountRequest(oclId, "did:odf:ed25519:pre", bytes32(uint256(840)), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(pre, _emptyProof(), _emptyAttestations());
+
+        // Now batch where second item uses consumed requestId
+        IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](2);
+        reqs[0] = _buildRequest(
+            oclId,
+            "did:odf:ed25519:batch-ok",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_DATA_ROOM,
+            bytes32(uint256(841)),
             1 days
         );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+        reqs[1] = _buildAccountRequest(oclId, "did:odf:ed25519:batch-fail", bytes32(uint256(840)), 1 days); // consumed!
 
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        bytes[] memory proofs = new bytes[](2);
+        proofs[0] = _emptyProof();
+        proofs[1] = _emptyProof();
 
-        vm.startSnapshotGas("MoleculeOclDidRegistry_ReusedRequestIdRevert");
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.RequestAlreadyUsed.selector, req.requestId));
+        IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
+            new IMoleculeOclDidRegistry.LinkDidAttestation[][](2);
+        attestations[0] = _emptyAttestations();
+        attestations[1] = _emptyAttestations();
+
+        vm.expectRevert(
+            abi.encodeWithSelector(MoleculeOclDidRegistry.RequestAlreadyUsed.selector, bytes32(uint256(840)))
+        );
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-        uint256 gasUsed = vm.stopSnapshotGas("MoleculeOclDidRegistry_ReusedRequestIdRevert");
-        gasUsed;
+        registry.linkDidBatch(reqs, proofs, attestations);
     }
 
     // ============================================================================
-    // OCL ID STRUCTURAL VALIDATION BOUNDARY TESTS
+    // EVENTS
     // ============================================================================
 
-    /// @notice Zero oclId must be rejected at the DID registry boundary.
-    function test_RevertWhen_ZeroOclId() public {
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            bytes32(0),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(8001)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+    function test_LinkDid_EmitsDidLinkedEvent() public {
+        bytes32 oclId = _validOclId(150);
+        string memory did = "did:odf:ed25519:event-test";
+        bytes memory proof = hex"cafebabe";
 
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, bytes32(0)));
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, did, bytes32(uint256(850)), 1 days);
+        bytes32 requestHash = _hashRequest(req);
+        IMoleculeOclDidRegistry.LinkDidAttestation[] memory attestations = _emptyAttestations();
+
+        vm.expectEmit(true, true, false, true, address(registry));
+        emit IMoleculeOclDidRegistry.DidLinked(
+            oclId,
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            did,
+            keccak256(bytes(did)),
+            1,
+            IMoleculeOclDidRegistry.VerificationTier.CO_ATTESTED,
+            requestHash,
+            proof,
+            attestations
+        );
+
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, proof, attestations);
     }
 
-    /// @notice Non-zero padding bytes in oclId must be rejected.
-    function test_RevertWhen_OclIdHasNonZeroPadding() public {
-        // Valid version + namespace but dirty padding byte at position 2.
-        bytes32 dirtyPadding = bytes32(
-            uint256(0x01) << 248 | uint256(0x01) << 240 | uint256(0xFF) << 232
-                | uint256(uint160(0x1111111111111111111111111111111111111111))
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            dirtyPadding,
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(8002)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+    // ============================================================================
+    // NO-OP BEHAVIOR
+    // ============================================================================
 
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, dirtyPadding));
+    function test_LinkDid_SingleDidNoOpDoesNotRevert() public {
+        bytes32 oclId = _validOclId(160);
+        string memory did = "did:odf:ed25519:noop";
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req1 =
+            _buildAccountRequest(oclId, did, bytes32(uint256(860)), 1 days);
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-    }
+        registry.linkDid(req1, _emptyProof(), _emptyAttestations());
 
-    /// @notice Zero version byte in oclId must be rejected (lenient validation).
-    function test_RevertWhen_OclIdHasZeroVersion() public {
-        // version=0x00, namespace=0x01 (EVM), zero padding, valid address
-        bytes32 zeroVersion =
-            bytes32(uint256(0x01) << 240 | uint256(uint160(0x1111111111111111111111111111111111111111)));
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            zeroVersion,
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(8003)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
-
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, zeroVersion));
+        // Re-link with same DID — should NOT revert
+        IMoleculeOclDidRegistry.LinkDidRequest memory req2 =
+            _buildAccountRequest(oclId, did, bytes32(uint256(861)), 1 days);
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-    }
+        registry.linkDid(req2, _emptyProof(), _emptyAttestations());
 
-    /// @notice Zero namespace byte in oclId must be rejected (lenient validation).
-    function test_RevertWhen_OclIdHasZeroNamespace() public {
-        // version=0x01, namespace=0x00, zero padding, valid address
-        bytes32 zeroNamespace =
-            bytes32(uint256(0x01) << 248 | uint256(uint160(0x1111111111111111111111111111111111111111)));
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            zeroNamespace,
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(8004)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
-
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, zeroNamespace));
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-    }
-
-    /// @notice Unknown-but-nonzero version byte is accepted (forward-compatible lenient validation).
-    function test_Link_AcceptsUnknownNonZeroVersion() public {
-        // version=0xFF, namespace=0x01 (EVM), zero padding, valid address
-        bytes32 futureVersion = bytes32(
-            uint256(0xFF) << 248 | uint256(0x01) << 240 | uint256(uint160(0x1111111111111111111111111111111111111111))
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            futureVersion,
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(8006)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
-
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-
-        bytes32 accountHash = keccak256(bytes(req.info.accountDid));
+        // Still active with same DID
         assertEq(
-            registry.activeDidHash(futureVersion, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
-            accountHash,
-            "future version oclId should be accepted"
+            registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            did,
+            "DID should still be active after no-op"
         );
     }
 
-    /// @notice Unknown-but-nonzero namespace byte is accepted (forward-compatible lenient validation).
-    function test_Link_AcceptsUnknownNonZeroNamespace() public {
-        // version=0x01, namespace=0xFF (unknown), zero padding, valid address
-        bytes32 futureNamespace = bytes32(
-            uint256(0x01) << 248 | uint256(0xFF) << 240 | uint256(uint160(0x1111111111111111111111111111111111111111))
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            futureNamespace,
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(8007)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+    function test_LinkDid_SingleDidNoOpDoesConsumeRequestId() public {
+        bytes32 oclId = _validOclId(161);
+        string memory did = "did:odf:ed25519:noop-consume";
 
+        IMoleculeOclDidRegistry.LinkDidRequest memory req1 =
+            _buildAccountRequest(oclId, did, bytes32(uint256(862)), 1 days);
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req1, _emptyProof(), _emptyAttestations());
 
-        bytes32 accountHash = keccak256(bytes(req.info.accountDid));
-        assertEq(
-            registry.activeDidHash(futureNamespace, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
-            accountHash,
-            "future namespace oclId should be accepted"
-        );
-    }
-
-    /// @notice Happy path with a valid packed EVM oclId from OclIdLib.deriveEvmOclId.
-    function test_Link_AcceptsValidPackedEvmOclId() public {
-        bytes32 validId = OclIdLib.deriveEvmOclId(address(uint160(42)));
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            validId,
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(8005)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
-
+        bytes32 noopRequestId = bytes32(uint256(863));
+        IMoleculeOclDidRegistry.LinkDidRequest memory req2 = _buildAccountRequest(oclId, did, noopRequestId, 1 days);
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req2, _emptyProof(), _emptyAttestations());
 
-        bytes32 accountHash = keccak256(bytes(req.info.accountDid));
-        assertEq(
-            registry.activeDidHash(validId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
-            accountHash,
-            "valid packed oclId should persist"
-        );
+        assertTrue(registry.usedRequestId(noopRequestId), "no-op should consume requestId");
     }
 
     // ============================================================================
-    // SVM NAMESPACE ACCEPTANCE
+    // PAUSE / UNPAUSE
     // ============================================================================
 
-    /// @notice Valid SVM-namespace oclId is accepted by the registry (lenient validation).
-    function test_Link_AcceptsValidPackedSvmOclId() public {
-        // version=0x01, namespace=0x02 (SVM), zero padding, hash-derived accountId
-        bytes32 svmId = bytes32(
-            uint256(0x01) << 248 | uint256(0x02) << 240 | uint256(uint160(0xABCDabcdABcDabcDaBCDAbcdABcdAbCdABcDABCd))
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            svmId, _didFromAddress(accountDidSigner), _didFromAddress(dataRoomDidSigner), bytes32(uint256(8010)), 1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
-
-        vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
-
-        bytes32 accountHash = keccak256(bytes(req.info.accountDid));
-        assertEq(
-            registry.activeDidHash(svmId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
-            accountHash,
-            "SVM namespace oclId should be accepted"
-        );
-    }
-
-    // ============================================================================
-    // PAUSE / UNPAUSE CIRCUIT BREAKER
-    // ============================================================================
-
-    /// @notice Linking reverts with EnforcedPause when the registry is paused.
     function test_RevertWhen_LinkWhilePaused() public {
         vm.prank(admin);
         registry.pause();
 
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(301),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(9101)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(_validOclId(301), "did:odf:ed25519:paused", bytes32(uint256(9101)), 1 days);
 
         vm.expectRevert(Pausable.EnforcedPause.selector);
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
     }
 
-    /// @notice Linking succeeds after admin unpauses.
+    function test_RevertWhen_LinkDidBatchWhilePaused() public {
+        vm.prank(admin);
+        registry.pause();
+
+        IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](1);
+        reqs[0] = _buildAccountRequest(_validOclId(303), "did:odf:ed25519:paused-batch", bytes32(uint256(9103)), 1 days);
+
+        bytes[] memory proofs = new bytes[](1);
+        proofs[0] = _emptyProof();
+
+        IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
+            new IMoleculeOclDidRegistry.LinkDidAttestation[][](1);
+        attestations[0] = _emptyAttestations();
+
+        vm.expectRevert(Pausable.EnforcedPause.selector);
+        vm.prank(relayer);
+        registry.linkDidBatch(reqs, proofs, attestations);
+    }
+
     function test_Link_SucceedsAfterUnpause() public {
         vm.startPrank(admin);
         registry.pause();
         registry.unpause();
         vm.stopPrank();
 
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(302),
-            _didFromAddress(accountDidSigner),
-            _didFromAddress(dataRoomDidSigner),
-            bytes32(uint256(9102)),
-            1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+        bytes32 oclId = _validOclId(302);
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, "did:odf:ed25519:unpause", bytes32(uint256(9102)), 1 days);
 
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
 
-        bytes32 accountHash = keccak256(bytes(req.info.accountDid));
         assertEq(
-            registry.activeDidHash(req.oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
-            accountHash,
+            registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            "did:odf:ed25519:unpause",
             "link should succeed after unpause"
         );
     }
 
-    /// @notice Only admin can pause.
     function test_RevertWhen_NonAdminPauses() public {
         vm.expectRevert(
             abi.encodeWithSelector(
@@ -766,7 +976,6 @@ contract MoleculeOclDidRegistryTest is Test {
         registry.pause();
     }
 
-    /// @notice Only admin can unpause.
     function test_RevertWhen_NonAdminUnpauses() public {
         vm.prank(admin);
         registry.pause();
@@ -781,20 +990,48 @@ contract MoleculeOclDidRegistryTest is Test {
     }
 
     // ============================================================================
-    // DID CHAIN ID FORMAT VALIDATION
+    // GAS SNAPSHOT TESTS
     // ============================================================================
 
-    /// @notice Leading zeros in DID chain ID must be rejected.
-    function test_RevertWhen_DidChainIdHasLeadingZeros() public {
-        string memory leadingZeroDid =
-            string.concat("did:pkh:eip155:01:", Strings.toChecksumHexString(accountDidSigner));
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            _validOclId(1053), leadingZeroDid, _didFromAddress(dataRoomDidSigner), bytes32(uint256(7813)), 1 days
-        );
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = _signRequest(req);
+    function test_Gas_LinkDid_FirstLink() public {
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(_validOclId(201), "did:odf:ed25519:gas-first", bytes32(uint256(9001)), 1 days);
 
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidDidChainId.selector, req.info.accountDid));
+        vm.startSnapshotGas("MoleculeOclDidRegistry_FirstLink");
         vm.prank(relayer);
-        registry.linkOdfDataRoom(req, sigs);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+        uint256 gasUsed = vm.stopSnapshotGas("MoleculeOclDidRegistry_FirstLink");
+        gasUsed;
+    }
+
+    function test_Gas_LinkDid_RotationRelink() public {
+        bytes32 oclId = _validOclId(202);
+        IMoleculeOclDidRegistry.LinkDidRequest memory req1 =
+            _buildAccountRequest(oclId, "did:odf:ed25519:gas-v1", bytes32(uint256(9002)), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(req1, _emptyProof(), _emptyAttestations());
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req2 =
+            _buildAccountRequest(oclId, "did:odf:ed25519:gas-v2", bytes32(uint256(9003)), 1 days);
+
+        vm.startSnapshotGas("MoleculeOclDidRegistry_RotationRelink");
+        vm.prank(relayer);
+        registry.linkDid(req2, _emptyProof(), _emptyAttestations());
+        uint256 gasUsed = vm.stopSnapshotGas("MoleculeOclDidRegistry_RotationRelink");
+        gasUsed;
+    }
+
+    function test_Gas_LinkDid_RevertOnReusedRequestId() public {
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(_validOclId(203), "did:odf:ed25519:gas-replay", bytes32(uint256(9004)), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        vm.startSnapshotGas("MoleculeOclDidRegistry_ReusedRequestIdRevert");
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.RequestAlreadyUsed.selector, req.requestId));
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+        uint256 gasUsed = vm.stopSnapshotGas("MoleculeOclDidRegistry_ReusedRequestIdRevert");
+        gasUsed;
     }
 }
