@@ -29,6 +29,9 @@ root_validator = "0x0000000000000000000000000000000000000000"
 # DID registry role configuration (required).
 molecule_ocl_did_registry_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
 molecule_ocl_did_registry_relayer = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+odf_co_attest_verifier_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+odf_kamu_attester = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+odf_molecule_attester = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
 
 # These are written by the script after a successful deployment.
 factory = "0x0000000000000000000000000000000000000000"
