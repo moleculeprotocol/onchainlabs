@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(forge build*)",
+      "Bash(forge test*)",
+      "Bash(forge fmt*)",
+      "Bash(forge snapshot*)",
+      "Bash(forge coverage*)",
+      "Bash(forge lint*)",
+      "Bash(forge inspect*)",
+      "Bash(forge doc*)",
+      "Bash(forge verify-contract*)",
+      "Bash(forge flatten*)",
+      "Bash(forge remappings*)",
+      "Bash(cast *)",
+      "Bash(soldeer install*)",
+      "Bash(git status*)",
+      "Bash(git log*)",
+      "Bash(git diff*)",
+      "Bash(git branch*)"
+    ]
+  }
+}
