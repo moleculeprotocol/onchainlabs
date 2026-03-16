@@ -23,6 +23,7 @@ import {RootValidator} from "src/modules/validator/RootValidator.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
 import {OclDerivationConfig} from "src/core/OclDerivationConfig.sol";
 import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
+import {MOLECULE_OCL_DID_REGISTRY_EIP712_NAME, MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION} from "src/types/Constants.sol";
 
 contract Deploy is Script, Config {
     // Deployment artifacts
@@ -125,8 +126,23 @@ contract Deploy is Script, Config {
         moleculeOclDidRegistryImplementation = new MoleculeOclDidRegistry();
         bytes memory didRegistryInitData =
             abi.encodeCall(MoleculeOclDidRegistry.initialize, (didRegistryAdmin, didRegistryRelayer));
-        ERC1967Proxy didRegistryProxy = new ERC1967Proxy(address(moleculeOclDidRegistryImplementation), didRegistryInitData);
+        ERC1967Proxy didRegistryProxy =
+            new ERC1967Proxy(address(moleculeOclDidRegistryImplementation), didRegistryInitData);
         moleculeOclDidRegistry = MoleculeOclDidRegistry(address(didRegistryProxy));
+
+        // Verify EIP-712 domain separator resolves correctly through the proxy.
+        (, string memory eip712Name, string memory eip712Version, uint256 domainChainId, address domainVerifier,,) =
+            moleculeOclDidRegistry.eip712Domain();
+        require(
+            keccak256(bytes(eip712Name)) == keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME)),
+            "EIP-712 name mismatch on proxy"
+        );
+        require(
+            keccak256(bytes(eip712Version)) == keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION)),
+            "EIP-712 version mismatch on proxy"
+        );
+        require(domainChainId == block.chainid, "EIP-712 chain ID mismatch on proxy");
+        require(domainVerifier == address(moleculeOclDidRegistry), "EIP-712 verifying contract mismatch on proxy");
 
         // Stop broadcasting and print summary for visibility.
         vm.stopBroadcast();
@@ -162,13 +178,7 @@ contract Deploy is Script, Config {
         // Also write a timestamped snapshot for audit/history.
         string memory timestampedPath =
             string(abi.encodePacked("./deployments/out/deployments.generated.", vm.toString(block.timestamp), ".json"));
-        _writeDeploymentJson(
-            timestampedPath,
-            didRegistryAdmin,
-            didRegistryRelayer,
-            deployer,
-            block.timestamp
-        );
+        _writeDeploymentJson(timestampedPath, didRegistryAdmin, didRegistryRelayer, deployer, block.timestamp);
     }
 
     function _validateConfig() internal view {
@@ -218,7 +228,9 @@ contract Deploy is Script, Config {
         string memory obj = "deployment";
         string memory json = vm.serializeUint(obj, "chain_id", block.chainid);
         json = vm.serializeAddress(obj, "entry_point", config.get("entry_point").toAddress());
-        json = vm.serializeAddress(obj, "molecule_registry_attestor", config.get("molecule_registry_attestor").toAddress());
+        json = vm.serializeAddress(
+            obj, "molecule_registry_attestor", config.get("molecule_registry_attestor").toAddress()
+        );
         json = vm.serializeAddress(obj, "beacon_owner", config.get("beacon_owner").toAddress());
         json = vm.serializeAddress(obj, "erc6551_registry", address(erc6551Registry));
         json = vm.serializeAddress(obj, "erc7484_registry", address(erc7484Registry));
