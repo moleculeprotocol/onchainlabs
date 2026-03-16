@@ -9,6 +9,13 @@ import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {LabNFT} from "src/NFT/LabNFT721A.sol";
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 
+/// @notice Thin wrapper exposing internal OclIdLib functions for revert testing.
+contract OclIdLibHarness {
+    function deriveEvmOclId(address tba) external pure returns (bytes32) {
+        return OclIdLib.deriveEvmOclId(tba);
+    }
+}
+
 /// @notice Lightweight mock used to simulate structurally invalid derivation config wiring.
 contract MockDerivationConfig is IOclDerivationConfig {
     address internal _registry;
@@ -67,8 +74,62 @@ contract OclIdentityTest is OnChainLabTestBase {
     function test_DeriveOclIdFromTba_MatchesSpecVector() public pure {
         // Use the address fixture defined in the spec for cross-language reproducibility.
         bytes32 actual = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
-        bytes32 expected = 0xe2b994afb8f9566b64c9a0db5668058f90632213fac9f4c8ec1594296ccc0329;
+        bytes32 expected = 0x0101000000000000000000001111111111111111111111111111111111111111;
         assertEq(actual, expected, "spec vector mismatch");
+    }
+
+    /// @notice A freshly derived EVM oclId must pass structural validation.
+    function test_DeriveEvmOclId_IsStructurallyValid() public pure {
+        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
+        assertTrue(OclIdLib.isStructurallyValid(id), "derived id must be structurally valid");
+    }
+
+    /// @notice Zero value must not be considered structurally valid.
+    function test_IsStructurallyValid_RejectsZeroValue() public pure {
+        assertFalse(OclIdLib.isStructurallyValid(bytes32(0)), "zero must be invalid");
+    }
+
+    /// @notice A bytes32 with zero version byte must be rejected.
+    function test_IsStructurallyValid_RejectsZeroVersion() public pure {
+        // namespace=0x01, version=0x00, valid address in low 20 bytes
+        bytes32 bad = bytes32(uint256(0x01) << 240 | uint256(uint160(0x1111111111111111111111111111111111111111)));
+        assertFalse(OclIdLib.isStructurallyValid(bad), "zero version must be invalid");
+    }
+
+    /// @notice A bytes32 with zero namespace byte must be rejected.
+    function test_IsStructurallyValid_RejectsZeroNamespace() public pure {
+        // version=0x01, namespace=0x00, valid address in low 20 bytes
+        bytes32 bad = bytes32(uint256(0x01) << 248 | uint256(uint160(0x1111111111111111111111111111111111111111)));
+        assertFalse(OclIdLib.isStructurallyValid(bad), "zero namespace must be invalid");
+    }
+
+    /// @notice Non-zero padding bytes (bytes 2-11) must be rejected.
+    function test_IsStructurallyValid_RejectsNonZeroPadding() public pure {
+        // version=0x01, namespace=0x01, non-zero byte in padding region, valid address
+        bytes32 bad = bytes32(
+            uint256(0x01) << 248 | uint256(0x01) << 240 | uint256(0xFF) << 232
+                | uint256(uint160(0x1111111111111111111111111111111111111111))
+        );
+        assertFalse(OclIdLib.isStructurallyValid(bad), "non-zero padding must be invalid");
+    }
+
+    /// @notice extractAddress must recover the original TBA used during derivation.
+    function test_ExtractAddress_RecoversOriginalTba() public pure {
+        address tba = 0x1111111111111111111111111111111111111111;
+        bytes32 id = OclIdLib.deriveEvmOclId(tba);
+        assertEq(OclIdLib.extractAddress(id), tba, "extracted address must match original");
+    }
+
+    /// @notice version accessor must return 1 for a derived EVM oclId.
+    function test_Version_ReturnsOne() public pure {
+        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
+        assertEq(OclIdLib.version(id), 1, "version must be 1");
+    }
+
+    /// @notice namespace accessor must return the EVM namespace byte (0x01).
+    function test_Namespace_ReturnsEvmByte() public pure {
+        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
+        assertEq(OclIdLib.namespace(id), 0x01, "namespace must be 0x01 (EVM)");
     }
 
     /// @notice Ensures mint+create initializes and persists identity in the account.
@@ -209,7 +270,9 @@ contract OclIdentityTest is OnChainLabTestBase {
         uint256 tokenId = labNft.mint(user1);
         address user2 = makeAddr("user2");
 
-        vm.expectRevert(abi.encodeWithSelector(OnChainLabFactory.UnauthorizedCreateAccountCaller.selector, user1, user2));
+        vm.expectRevert(
+            abi.encodeWithSelector(OnChainLabFactory.UnauthorizedCreateAccountCaller.selector, user1, user2)
+        );
         vm.prank(user2);
         onChainLabFactory.createAccount(tokenId);
     }
@@ -347,8 +410,62 @@ contract OclIdentityTest is OnChainLabTestBase {
     }
 
     /// @notice Fuzz-checks that LabNFT oclId view matches spec derivation over accountOf(tokenId).
-    function testFuzz_OclIdOf_EqualsKeccakPrefixAddress(uint256 tokenId) public view {
+    function testFuzz_OclIdOf_EqualsPackedDerivedAddress(uint256 tokenId) public view {
         address account = oclDerivationConfig.accountOf(tokenId);
         assertEq(labNft.oclIdOf(tokenId), OclIdLib.deriveEvmOclId(account), "oclIdOf derivation mismatch");
+    }
+
+    /// @notice Fuzz-checks that any derived EVM oclId is always structurally valid.
+    function testFuzz_DeriveEvmOclId_AlwaysStructurallyValid(address tba) public pure {
+        vm.assume(tba != address(0));
+        assertTrue(OclIdLib.isStructurallyValid(OclIdLib.deriveEvmOclId(tba)), "derived id must always be valid");
+    }
+
+    /// @notice Fuzz-checks that extractAddress round-trips through deriveEvmOclId.
+    function testFuzz_ExtractAddress_RoundTrips(address tba) public pure {
+        vm.assume(tba != address(0));
+        assertEq(OclIdLib.extractAddress(OclIdLib.deriveEvmOclId(tba)), tba, "extract must round-trip");
+    }
+
+    /// @notice Fuzz-checks that padding bytes are always zero in derived EVM oclIds.
+    function testFuzz_DeriveEvmOclId_PaddingAlwaysZero(address tba) public pure {
+        vm.assume(tba != address(0));
+        bytes32 id = OclIdLib.deriveEvmOclId(tba);
+        // Bytes 2-11 (the 10-byte padding region) must all be zero.
+        // Mask: clear version (byte 0), namespace (byte 1), and address (bytes 12-31).
+        // Padding region = id & 0x0000FFFFFFFFFFFFFFFFFFFF0000000000000000000000000000000000000000
+        bytes32 paddingMask = bytes32(uint256(0xFFFFFFFFFFFFFFFFFFFF) << 160);
+        assertEq(id & paddingMask, bytes32(0), "padding must be zero");
+    }
+
+    // ============================================================================
+    // ZERO ADDRESS GUARD
+    // ============================================================================
+
+    /// @notice deriveEvmOclId must revert for address(0).
+    function test_RevertWhen_DeriveEvmOclId_ZeroAddress() public {
+        OclIdLibHarness harness = new OclIdLibHarness();
+        vm.expectRevert(OclIdLib.ZeroAddressOclId.selector);
+        harness.deriveEvmOclId(address(0));
+    }
+
+    // ============================================================================
+    // SVM NAMESPACE STRUCTURAL VALIDATION
+    // ============================================================================
+
+    /// @notice A manually packed SVM-namespace oclId must pass structural validation.
+    function test_IsStructurallyValid_AcceptsSvmNamespace() public pure {
+        bytes32 svmId = bytes32(
+            uint256(0x01) << 248 | uint256(0x02) << 240 | uint256(uint160(0x1111111111111111111111111111111111111111))
+        );
+        assertTrue(OclIdLib.isStructurallyValid(svmId), "SVM namespace must be valid");
+    }
+
+    /// @notice Unknown-but-nonzero version/namespace passes lenient validation.
+    function test_IsStructurallyValid_AcceptsUnknownNonZeroVersionAndNamespace() public pure {
+        bytes32 futureId = bytes32(
+            uint256(0xFF) << 248 | uint256(0x03) << 240 | uint256(uint160(0x1111111111111111111111111111111111111111))
+        );
+        assertTrue(OclIdLib.isStructurallyValid(futureId), "future version/namespace must be valid");
     }
 }

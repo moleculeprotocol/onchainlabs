@@ -8,6 +8,7 @@ import {Strings} from "@openzeppelin-contracts-5.6.0/utils/Strings.sol";
 
 import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
 import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {
     SECP256K1_ORDER,
     DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
@@ -41,11 +42,14 @@ contract MoleculeOclDidRegistryHandler is Test {
         relayer = _relayer;
     }
 
-    function link(uint256 accountKeySeed, uint256 dataRoomKeySeed, bytes32 oclId, bytes32 requestId, uint32 ttl) external {
+    function link(uint256 accountKeySeed, uint256 dataRoomKeySeed, address oclIdSeed, bytes32 requestId, uint32 ttl)
+        external
+    {
         accountKeySeed = uint256(bound(accountKeySeed, 1, SECP256K1_ORDER - 1));
         dataRoomKeySeed = uint256(bound(dataRoomKeySeed, 1, SECP256K1_ORDER - 1));
         if (accountKeySeed == dataRoomKeySeed) dataRoomKeySeed += 1;
-        if (oclId == bytes32(0) || requestId == bytes32(0)) return;
+        if (oclIdSeed == address(0) || requestId == bytes32(0)) return;
+        bytes32 oclId = OclIdLib.deriveEvmOclId(oclIdSeed);
 
         IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = IMoleculeOclDidRegistry.LinkOdfDataRoomRequest({
             oclId: oclId,

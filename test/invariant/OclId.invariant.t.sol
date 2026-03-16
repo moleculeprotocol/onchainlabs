@@ -153,8 +153,9 @@ contract OclIdInvariantTest is OnChainLabTestBase {
         for (uint256 i = 0; i < count; i++) {
             uint256 tokenId = handler.tokenIdAt(i);
             bytes32 salt = OclIdLib.deriveCanonicalSalt(address(labNft), tokenId);
-            address expected =
-                erc6551Registry.account(address(onChainLabRouter), salt, oclDerivationConfig.CANONICAL_CHAIN_ID(), address(labNft), tokenId);
+            address expected = erc6551Registry.account(
+                address(onChainLabRouter), salt, oclDerivationConfig.CANONICAL_CHAIN_ID(), address(labNft), tokenId
+            );
 
             assertEq(onChainLabFactory.accountOfToken(tokenId), expected, "registry formula/accountOfToken mismatch");
         }

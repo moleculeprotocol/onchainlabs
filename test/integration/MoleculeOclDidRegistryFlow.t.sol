@@ -28,7 +28,8 @@ import {
 
 contract MockEntryPoint {
     // No-op code-bearing contract used to satisfy factory constructor code-length checks.
-}
+
+    }
 
 contract MoleculeOclDidRegistryFlowTest is Test {
     address internal deployer;
@@ -75,9 +76,8 @@ contract MoleculeOclDidRegistryFlowTest is Test {
             deployer
         );
 
-        oclDerivationConfig = new OclDerivationConfig(
-            address(erc6551Registry), onChainLabFactory.ROUTER(), address(labNft), deployer
-        );
+        oclDerivationConfig =
+            new OclDerivationConfig(address(erc6551Registry), onChainLabFactory.ROUTER(), address(labNft), deployer);
         oclDerivationConfig.setFactory(address(onChainLabFactory));
         labNft.setDerivationConfig(address(oclDerivationConfig));
         onChainLabFactory.setDerivationConfig(address(oclDerivationConfig));
@@ -145,8 +145,7 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = IMoleculeOclDidRegistry.LinkOdfDataRoomRequest({
             oclId: oclId,
             info: IMoleculeOclDidRegistry.OdfDataRoomInfo({
-                accountDid: _didFromAddress(accountDidSigner),
-                dataRoomDid: _didFromAddress(dataRoomDidSigner)
+                accountDid: _didFromAddress(accountDidSigner), dataRoomDid: _didFromAddress(dataRoomDidSigner)
             }),
             requestId: keccak256("flow-request-1"),
             deadline: block.timestamp + 1 days
@@ -179,8 +178,7 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = IMoleculeOclDidRegistry.LinkOdfDataRoomRequest({
             oclId: oclId,
             info: IMoleculeOclDidRegistry.OdfDataRoomInfo({
-                accountDid: _didFromAddress(accountDidSigner),
-                dataRoomDid: _didFromAddress(dataRoomDidSigner)
+                accountDid: _didFromAddress(accountDidSigner), dataRoomDid: _didFromAddress(dataRoomDidSigner)
             }),
             requestId: keccak256("flow-request-invalid-domain"),
             deadline: block.timestamp + 1 days
@@ -188,8 +186,9 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         bytes32 badDigest = _digestForVerifier(req, address(0xBEEF));
         (uint8 va, bytes32 ra, bytes32 sa) = vm.sign(accountDidKey, badDigest);
         (uint8 vd, bytes32 rd, bytes32 sd) = vm.sign(dataRoomDidKey, badDigest);
-        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs =
-            IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures({accountSig: abi.encodePacked(ra, sa, va), dataRoomSig: abi.encodePacked(rd, sd, vd)});
+        IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs = IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures({
+            accountSig: abi.encodePacked(ra, sa, va), dataRoomSig: abi.encodePacked(rd, sd, vd)
+        });
 
         vm.expectRevert();
         vm.prank(relayer);

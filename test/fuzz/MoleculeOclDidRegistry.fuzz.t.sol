@@ -7,6 +7,7 @@ import {Strings} from "@openzeppelin-contracts-5.6.0/utils/Strings.sol";
 
 import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.sol";
 import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {
     SECP256K1_ORDER,
     DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH,
@@ -95,21 +96,26 @@ contract MoleculeOclDidRegistryFuzzTest is Test {
     function testFuzz_Link_ValidInputsWriteActiveHashes(
         uint256 accountKeySeed,
         uint256 dataRoomKeySeed,
-        bytes32 oclId,
+        address oclIdSeed,
         bytes32 requestId,
         uint32 ttl
     ) public {
         accountKeySeed = uint256(bound(accountKeySeed, 1, SECP256K1_ORDER - 1));
         dataRoomKeySeed = uint256(bound(dataRoomKeySeed, 1, SECP256K1_ORDER - 1));
         vm.assume(accountKeySeed != dataRoomKeySeed);
-        vm.assume(oclId != bytes32(0));
+        vm.assume(oclIdSeed != address(0));
         vm.assume(requestId != bytes32(0));
+        bytes32 oclId = OclIdLib.deriveEvmOclId(oclIdSeed);
 
         address accountSigner = vm.addr(accountKeySeed);
         address dataRoomSigner = vm.addr(dataRoomKeySeed);
 
         IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            oclId, _didFromAddress(accountSigner), _didFromAddress(dataRoomSigner), requestId, uint256(bound(ttl, 1, 30 days))
+            oclId,
+            _didFromAddress(accountSigner),
+            _didFromAddress(dataRoomSigner),
+            requestId,
+            uint256(bound(ttl, 1, 30 days))
         );
         IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs =
             _signRequestWithKeys(req, accountKeySeed, dataRoomKeySeed);
@@ -134,16 +140,21 @@ contract MoleculeOclDidRegistryFuzzTest is Test {
     function testFuzz_RevertWhen_RequestIdReused(
         uint256 accountKeySeed,
         uint256 dataRoomKeySeed,
-        bytes32 oclId,
+        address oclIdSeed,
         bytes32 requestId
     ) public {
         accountKeySeed = uint256(bound(accountKeySeed, 1, SECP256K1_ORDER - 1));
         dataRoomKeySeed = uint256(bound(dataRoomKeySeed, 1, SECP256K1_ORDER - 1));
-        vm.assume(oclId != bytes32(0));
+        vm.assume(oclIdSeed != address(0));
         vm.assume(requestId != bytes32(0));
+        bytes32 oclId = OclIdLib.deriveEvmOclId(oclIdSeed);
 
         IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            oclId, _didFromAddress(vm.addr(accountKeySeed)), _didFromAddress(vm.addr(dataRoomKeySeed)), requestId, 1 days
+            oclId,
+            _didFromAddress(vm.addr(accountKeySeed)),
+            _didFromAddress(vm.addr(dataRoomKeySeed)),
+            requestId,
+            1 days
         );
         IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs =
             _signRequestWithKeys(req, accountKeySeed, dataRoomKeySeed);
@@ -158,19 +169,20 @@ contract MoleculeOclDidRegistryFuzzTest is Test {
     function testFuzz_RevertWhen_MalformedDid(
         uint256 accountKeySeed,
         uint256 dataRoomKeySeed,
-        bytes32 oclId,
+        address oclIdSeed,
         bytes32 requestId,
         bytes32 garbage
     ) public {
         accountKeySeed = uint256(bound(accountKeySeed, 1, SECP256K1_ORDER - 1));
         dataRoomKeySeed = uint256(bound(dataRoomKeySeed, 1, SECP256K1_ORDER - 1));
-        vm.assume(oclId != bytes32(0));
+        vm.assume(oclIdSeed != address(0));
         vm.assume(requestId != bytes32(0));
+        bytes32 oclId = OclIdLib.deriveEvmOclId(oclIdSeed);
 
-        string memory malformedDid = string.concat("did:pkh:eip155:", vm.toString(block.chainid), ":", vm.toString(uint256(garbage)));
-        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req = _buildRequest(
-            oclId, malformedDid, _didFromAddress(vm.addr(dataRoomKeySeed)), requestId, 1 days
-        );
+        string memory malformedDid =
+            string.concat("did:pkh:eip155:", vm.toString(block.chainid), ":", vm.toString(uint256(garbage)));
+        IMoleculeOclDidRegistry.LinkOdfDataRoomRequest memory req =
+            _buildRequest(oclId, malformedDid, _didFromAddress(vm.addr(dataRoomKeySeed)), requestId, 1 days);
         IMoleculeOclDidRegistry.LinkOdfDataRoomSignatures memory sigs =
             _signRequestWithKeys(req, accountKeySeed, dataRoomKeySeed);
 

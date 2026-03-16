@@ -180,9 +180,8 @@ contract OnChainLabTestBase is Test {
         onChainLabBeacon = OnChainLabBeacon(onChainLabFactory.BEACON());
         onChainLabRouter = OnChainLabRouter(payable(onChainLabFactory.ROUTER()));
         onChainLabImplementation = OnChainLab(payable(onChainLabFactory.IMPLEMENTATION()));
-        oclDerivationConfig = new OclDerivationConfig(
-            address(erc6551Registry), address(onChainLabRouter), address(labNft), deployer
-        );
+        oclDerivationConfig =
+            new OclDerivationConfig(address(erc6551Registry), address(onChainLabRouter), address(labNft), deployer);
         oclDerivationConfig.setFactory(address(onChainLabFactory));
         labNft.setDerivationConfig(address(oclDerivationConfig));
         onChainLabFactory.setDerivationConfig(address(oclDerivationConfig));
@@ -283,7 +282,9 @@ contract OnChainLabTestBase is Test {
     }
 
     /// @notice Assert that the account emitted a module lifecycle event with expected payload.
-    function _assertModuleLifecycleEvent(bytes32 eventSig, uint256 expectedModuleType, address expectedModule) internal {
+    function _assertModuleLifecycleEvent(bytes32 eventSig, uint256 expectedModuleType, address expectedModule)
+        internal
+    {
         Vm.Log[] memory logs = vm.getRecordedLogs();
         bool found;
 
@@ -306,8 +307,7 @@ contract OnChainLabTestBase is Test {
 
     function test_ImplementationRootValidatorIsSetToSentinelValue() public {
         assertEq(
-            ValidationId.unwrap(onChainLabImplementation.rootValidator()),
-            bytes21(abi.encodePacked(hex"deadbeef"))
+            ValidationId.unwrap(onChainLabImplementation.rootValidator()), bytes21(abi.encodePacked(hex"deadbeef"))
         );
     }
 
@@ -1173,8 +1173,7 @@ contract OnChainLabTestBase is Test {
         // Inheritance chain: OnChainLab -> ValidationManager -> ExecutorManager
         // executorConfig returns the ExecutorConfig struct containing the install-state flag.
         // This verifies that the executor was correctly marked as installed during module installation.
-        ExecutorManager.ExecutorConfig memory config =
-            OnChainLab(payable(accountProxy)).executorConfig(mockExecutor);
+        ExecutorManager.ExecutorConfig memory config = OnChainLab(payable(accountProxy)).executorConfig(mockExecutor);
         assertTrue(config.installed);
 
         // We send the transaction from a different address (user2) to illustrate a key point:
@@ -1542,9 +1541,7 @@ contract OnChainLabTestBase is Test {
         );
         vm.expectRevert(SelectorManager.SelectorAlreadyAssigned.selector);
         vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy)).installModule(
-            MODULE_TYPE_FALLBACK, address(mockFallback2), conflictInitData
-        );
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback2), conflictInitData);
     }
 
     /// @notice Tests selector replacement behavior when overwrite is enabled.
@@ -1566,7 +1563,9 @@ contract OnChainLabTestBase is Test {
         vm.recordLogs();
         vm.prank(address(entryPoint));
         OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
-        _assertModuleLifecycleEvent(keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback));
+        _assertModuleLifecycleEvent(
+            keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback)
+        );
 
         bytes memory overwriteInitData = abi.encode(
             InstallFallbackData({
@@ -1579,9 +1578,7 @@ contract OnChainLabTestBase is Test {
         );
         vm.recordLogs();
         vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy)).installModule(
-            MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData
-        );
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData);
         _assertModuleLifecycleEvent(
             keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback2)
         );
@@ -1590,12 +1587,10 @@ contract OnChainLabTestBase is Test {
         assertEq(config.module, address(mockFallback2), "Overwrite should replace selector target");
 
         bytes memory selectorContext = abi.encodePacked(selector);
-        bool oldInstalled = OnChainLab(payable(accountProxy)).isModuleInstalled(
-            MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
-        );
-        bool newInstalled = OnChainLab(payable(accountProxy)).isModuleInstalled(
-            MODULE_TYPE_FALLBACK, address(mockFallback2), selectorContext
-        );
+        bool oldInstalled = OnChainLab(payable(accountProxy))
+            .isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext);
+        bool newInstalled = OnChainLab(payable(accountProxy))
+            .isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback2), selectorContext);
         assertFalse(oldInstalled, "Old fallback module should not be installed after overwrite");
         assertTrue(newInstalled, "New fallback module should be installed after overwrite");
     }
@@ -1629,9 +1624,7 @@ contract OnChainLabTestBase is Test {
         );
         vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector);
         vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy)).installModule(
-            MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData
-        );
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData);
     }
 
     /// @notice Tests module lifecycle events are emitted for fallback install and uninstall.
@@ -1653,13 +1646,18 @@ contract OnChainLabTestBase is Test {
         vm.recordLogs();
         vm.prank(address(entryPoint));
         OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), initData);
-        _assertModuleLifecycleEvent(keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback));
+        _assertModuleLifecycleEvent(
+            keccak256("ModuleInstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback)
+        );
 
         vm.recordLogs();
         vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy)).uninstallModule(
-            MODULE_TYPE_FALLBACK, address(mockFallback), abi.encodePacked(selector, abi.encodePacked("fallbackDeinitData"))
-        );
+        OnChainLab(payable(accountProxy))
+            .uninstallModule(
+                MODULE_TYPE_FALLBACK,
+                address(mockFallback),
+                abi.encodePacked(selector, abi.encodePacked("fallbackDeinitData"))
+            );
         _assertModuleLifecycleEvent(
             keccak256("ModuleUninstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback)
         );
@@ -1674,8 +1672,8 @@ contract OnChainLabTestBase is Test {
 
         bool installedWithEmptyContext =
             OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), "");
-        bool installedWithShortContext =
-            OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), hex"123456");
+        bool installedWithShortContext = OnChainLab(payable(accountProxy))
+            .isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), hex"123456");
 
         assertFalse(installedWithEmptyContext, "Empty context should return false");
         assertFalse(installedWithShortContext, "Context shorter than 4 bytes should return false");
@@ -2078,25 +2076,19 @@ contract OnChainLabTestBase is Test {
         _installExecutor(accountProxy);
 
         assertTrue(
-            OnChainLab(payable(accountProxy)).isModuleInstalled(
-                MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes("")
-            )
+            OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes(""))
         );
         assertEq(mockExecutor.data(address(accountProxy)), abi.encodePacked("executorData"));
 
         vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy)).uninstallModule(
-            MODULE_TYPE_EXECUTOR, address(mockExecutor), abi.encodePacked("executorDeinitData")
-        );
+        OnChainLab(payable(accountProxy))
+            .uninstallModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), abi.encodePacked("executorDeinitData"));
 
-        ExecutorManager.ExecutorConfig memory config =
-            OnChainLab(payable(accountProxy)).executorConfig(mockExecutor);
+        ExecutorManager.ExecutorConfig memory config = OnChainLab(payable(accountProxy)).executorConfig(mockExecutor);
         assertFalse(config.installed, "Executor should no longer be installed");
         assertEq(mockExecutor.data(address(accountProxy)), bytes(""), "Executor module data should be cleared");
         assertFalse(
-            OnChainLab(payable(accountProxy)).isModuleInstalled(
-                MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes("")
-            ),
+            OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes("")),
             "isModuleInstalled should return false after uninstall"
         );
     }
@@ -2109,19 +2101,19 @@ contract OnChainLabTestBase is Test {
 
         bytes memory selectorContext = abi.encodePacked(MockFallback.fallbackFunction.selector);
         assertTrue(
-            OnChainLab(payable(accountProxy)).isModuleInstalled(
-                MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
-            )
+            OnChainLab(payable(accountProxy))
+                .isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext)
         );
         assertEq(mockFallback.data(address(accountProxy)), abi.encodePacked("fallbackData"));
 
         vm.recordLogs();
         vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy)).uninstallModule(
-            MODULE_TYPE_FALLBACK,
-            address(mockFallback),
-            abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
-        );
+        OnChainLab(payable(accountProxy))
+            .uninstallModule(
+                MODULE_TYPE_FALLBACK,
+                address(mockFallback),
+                abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
+            );
         _assertModuleLifecycleEvent(
             keccak256("ModuleUninstalled(uint256,address)"), MODULE_TYPE_FALLBACK, address(mockFallback)
         );
@@ -2130,11 +2122,14 @@ contract OnChainLabTestBase is Test {
             OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
         assertEq(config.module, address(0), "Fallback selector target should be cleared");
         assertEq(CallType.unwrap(config.callType), bytes1(0x00), "Fallback selector callType should reset to zero");
-        assertEq(mockFallback.data(address(accountProxy)), bytes(""), "Single-call fallback uninstall should call onUninstall");
+        assertEq(
+            mockFallback.data(address(accountProxy)),
+            bytes(""),
+            "Single-call fallback uninstall should call onUninstall"
+        );
         assertFalse(
-            OnChainLab(payable(accountProxy)).isModuleInstalled(
-                MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext
-            ),
+            OnChainLab(payable(accountProxy))
+                .isModuleInstalled(MODULE_TYPE_FALLBACK, address(mockFallback), selectorContext),
             "isModuleInstalled should return false after fallback uninstall"
         );
     }
@@ -2146,9 +2141,12 @@ contract OnChainLabTestBase is Test {
 
         vm.expectRevert(OnChainLab.InvalidSelector.selector);
         vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy)).uninstallModule(
-            MODULE_TYPE_FALLBACK, address(mockFallback), abi.encodePacked(bytes4(keccak256("doesNotExist()")), bytes(""))
-        );
+        OnChainLab(payable(accountProxy))
+            .uninstallModule(
+                MODULE_TYPE_FALLBACK,
+                address(mockFallback),
+                abi.encodePacked(bytes4(keccak256("doesNotExist()")), bytes(""))
+            );
     }
 
     /// @notice Tests fallback uninstall reverts when selector is owned by a different module.
@@ -2160,11 +2158,12 @@ contract OnChainLabTestBase is Test {
 
         vm.expectRevert(OnChainLab.InvalidSelector.selector);
         vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy)).uninstallModule(
-            MODULE_TYPE_FALLBACK,
-            address(mockFallback2),
-            abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
-        );
+        OnChainLab(payable(accountProxy))
+            .uninstallModule(
+                MODULE_TYPE_FALLBACK,
+                address(mockFallback2),
+                abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
+            );
     }
 
     /// @notice Tests delegatecall fallback uninstall skips module callback while clearing selector config.
@@ -2182,11 +2181,12 @@ contract OnChainLabTestBase is Test {
         );
 
         vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy)).uninstallModule(
-            MODULE_TYPE_FALLBACK,
-            address(mockFallback),
-            abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
-        );
+        OnChainLab(payable(accountProxy))
+            .uninstallModule(
+                MODULE_TYPE_FALLBACK,
+                address(mockFallback),
+                abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
+            );
 
         SelectorManager.SelectorConfig memory config =
             OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);

@@ -53,6 +53,8 @@ contract InvalidateNonceInvariantTest is OnChainLabTestBase {
 
     function invariant_CurrentNonceAtLeastValidFrom() external view {
         OnChainLab account = OnChainLab(payable(accountProxy));
-        assertGe(account.currentNonce(), account.validNonceFrom(), "Current nonce should always be >= valid nonce floor");
+        assertGe(
+            account.currentNonce(), account.validNonceFrom(), "Current nonce should always be >= valid nonce floor"
+        );
     }
 }
