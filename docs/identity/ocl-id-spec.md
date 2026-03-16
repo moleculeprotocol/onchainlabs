@@ -1,3 +1,5 @@
+> **SUPERSEDED** — This specification has been replaced by [OCL Identity Specification v2.0](ocl-id-spec-v2.md) (structured packed layout). Refer to v2.0 for all new implementation and integration work.
+
 # OCL Identity Specification v1.0
 
 ## 1. Scope and Status
