@@ -75,11 +75,18 @@ bytes32 constant DID_REGISTRY_PROVIDER_ODF = keccak256("odf");
 bytes32 constant DID_REGISTRY_SUBJECT_ACCOUNT = keccak256("account");
 bytes32 constant DID_REGISTRY_SUBJECT_DATA_ROOM = keccak256("data_room");
 
-bytes32 constant DID_REGISTRY_ODF_DATA_ROOM_INFO_TYPEHASH =
-    keccak256("OdfDataRoomInfo(string accountDid,string dataRoomDid)");
-bytes32 constant DID_REGISTRY_LINK_ODF_DATA_ROOM_REQUEST_TYPEHASH = keccak256(
-    "LinkOdfDataRoomRequest(bytes32 oclId,OdfDataRoomInfo info,bytes32 requestId,uint256 deadline)"
-    "OdfDataRoomInfo(string accountDid,string dataRoomDid)"
+bytes32 constant DID_REGISTRY_SUBJECT_ANNOUNCEMENTS = keccak256("announcements");
+
+bytes32 constant DID_REGISTRY_LINK_DID_REQUEST_TYPEHASH = keccak256(
+    "LinkDidRequest(bytes32 oclId,bytes32 provider,bytes32 subject,string did,bytes32 requestId,uint256 deadline)"
 );
+
 bytes32 constant DID_REGISTRY_EIP712_DOMAIN_TYPEHASH =
     keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+
+// --- OdfCoAttestVerifier constants ---
+bytes32 constant ODF_CO_ATTEST_VERIFIER_ID = keccak256("odf/co-attest/v1");
+bytes32 constant CO_ATTESTATION_BINDING_TYPEHASH =
+    keccak256("CoAttestationBinding(bytes32 requestHash,bytes32 verifierId,bytes32 proofHash)");
+string constant ODF_CO_ATTEST_VERIFIER_EIP712_NAME = "OdfCoAttestVerifier";
+string constant ODF_CO_ATTEST_VERIFIER_EIP712_VERSION = "1";

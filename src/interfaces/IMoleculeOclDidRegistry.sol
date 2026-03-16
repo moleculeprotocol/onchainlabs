@@ -1,38 +1,49 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.33;
 
+import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
+
 interface IMoleculeOclDidRegistry {
-    struct OdfDataRoomInfo {
-        string accountDid;
-        string dataRoomDid;
+    enum VerificationTier {
+        ONCHAIN_VERIFIED,
+        CO_ATTESTED
     }
 
-    struct LinkOdfDataRoomRequest {
+    struct LinkDidRequest {
         bytes32 oclId;
-        OdfDataRoomInfo info;
+        bytes32 provider;
+        bytes32 subject;
+        string did;
         bytes32 requestId;
         uint256 deadline;
     }
 
-    struct LinkOdfDataRoomSignatures {
-        bytes accountSig;
-        bytes dataRoomSig;
+    struct LinkDidAttestation {
+        bytes32 verifierId;
+        bytes signature;
     }
 
     struct DidLinkRecord {
+        string did;
         bool active;
         uint64 version;
         uint64 updatedAt;
+        VerificationTier tier;
+        bytes32 proofHash;
+        uint256 proofBlockNumber;
     }
 
     event DidLinked(
         bytes32 indexed oclId,
         bytes32 indexed provider,
-        bytes32 indexed subject,
+        bytes32 subject,
+        string did,
         bytes32 didHash,
-        string canonicalDid,
         uint64 version,
-        bytes32 requestId
+        VerificationTier tier,
+        bytes32 requestHash,
+        bytes proof,
+        LinkDidAttestation[] attestations
     );
 
     event DidDeactivated(
@@ -44,5 +55,21 @@ interface IMoleculeOclDidRegistry {
         bytes32 requestId
     );
 
-    function linkOdfDataRoom(LinkOdfDataRoomRequest calldata req, LinkOdfDataRoomSignatures calldata sigs) external;
+    event VerifierSet(bytes32 indexed provider, bytes32 indexed subject, address verifier);
+    event RelayerUpdated(address indexed oldRelayer, address indexed newRelayer);
+
+    function linkDid(LinkDidRequest calldata req, bytes calldata proof, LinkDidAttestation[] calldata attestations)
+        external;
+
+    function linkDidBatch(
+        LinkDidRequest[] calldata reqs,
+        bytes[] calldata proofs,
+        LinkDidAttestation[][] calldata attestations
+    ) external;
+
+    function getActiveDid(bytes32 oclId, bytes32 provider, bytes32 subject) external view returns (string memory);
+
+    function setVerifier(bytes32 provider, bytes32 subject, IDidVerifier verifier) external;
+
+    function setRelayer(address oldRelayer, address newRelayer) external;
 }
