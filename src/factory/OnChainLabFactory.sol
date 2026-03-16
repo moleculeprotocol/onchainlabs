@@ -157,6 +157,7 @@ contract OnChainLabFactory {
             revert DerivationConfigLabNftPointerMismatch(newConfig, nftConfigPointer);
         }
     }
+
     /// @notice Returns the canonical account address for a LabNFT tokenId.
     function accountOfToken(uint256 tokenId) public view returns (address account) {
         return _getDerivationConfig().accountOf(tokenId);
@@ -166,7 +167,6 @@ contract OnChainLabFactory {
     function oclIdOfToken(uint256 tokenId) external view returns (bytes32) {
         return OclIdLib.deriveEvmOclId(accountOfToken(tokenId));
     }
-
 
     /// @notice Re-runs account initialization checks through the factory.
     /// @dev Account creation already initializes accounts, but this entrypoint remains useful
@@ -188,7 +188,6 @@ contract OnChainLabFactory {
         internal
         returns (address)
     {
-
         address expectedFactory = config.factory();
         if (expectedFactory != address(this)) {
             revert FactoryNotAuthorizedByDerivationConfig(expectedFactory, address(this));

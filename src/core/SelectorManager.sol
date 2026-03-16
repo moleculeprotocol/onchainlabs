@@ -4,7 +4,12 @@ pragma solidity ^0.8.33;
 import {IModule} from "../interfaces/IERC7579Modules.sol";
 import {IERC7579Account} from "../interfaces/IERC7579Account.sol";
 import {CallType, CallerPolicy} from "../types/Types.sol";
-import {SELECTOR_MANAGER_STORAGE_SLOT, CALLTYPE_SINGLE, CALLTYPE_DELEGATECALL, MODULE_TYPE_FALLBACK} from "../types/Constants.sol";
+import {
+    SELECTOR_MANAGER_STORAGE_SLOT,
+    CALLTYPE_SINGLE,
+    CALLTYPE_DELEGATECALL,
+    MODULE_TYPE_FALLBACK
+} from "../types/Constants.sol";
 
 abstract contract SelectorManager {
     // ============================================================================

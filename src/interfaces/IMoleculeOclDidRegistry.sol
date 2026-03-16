@@ -36,7 +36,12 @@ interface IMoleculeOclDidRegistry {
     );
 
     event DidDeactivated(
-        bytes32 indexed oclId, bytes32 indexed provider, bytes32 indexed subject, bytes32 didHash, uint64 version, bytes32 requestId
+        bytes32 indexed oclId,
+        bytes32 indexed provider,
+        bytes32 indexed subject,
+        bytes32 didHash,
+        uint64 version,
+        bytes32 requestId
     );
 
     function linkOdfDataRoom(LinkOdfDataRoomRequest calldata req, LinkOdfDataRoomSignatures calldata sigs) external;

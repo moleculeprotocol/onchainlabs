@@ -99,11 +99,9 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
         emit RootValidatorUpdated(_rootValidator);
     }
 
-    function _installValidation(
-        ValidationId vId,
-        ValidationConfig memory config,
-        bytes calldata validatorData
-    ) internal {
+    function _installValidation(ValidationId vId, ValidationConfig memory config, bytes calldata validatorData)
+        internal
+    {
         ValidationStorage storage state = _validationStorage();
         if (state.validationConfig[vId].nonce == state.currentNonce) {
             // Only increment the nonce if it is the same as the current nonce

@@ -10,10 +10,7 @@ library ModuleLib {
 
     function uninstallModule(address module, bytes memory deinitData) internal returns (bool result) {
         (result,) = ExcessivelySafeCall.excessivelySafeCall(
-            module,
-            gasleft(),
-            0,
-            abi.encodeWithSelector(IModule.onUninstall.selector, deinitData)
+            module, gasleft(), 0, abi.encodeWithSelector(IModule.onUninstall.selector, deinitData)
         );
         emit ModuleUninstallResult(module, result);
     }

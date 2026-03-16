@@ -38,5 +38,4 @@ contract MintAndCreateAccount is Script {
         console2.log("Account:", account);
         console2.log("TokenId:", tokenId);
     }
-
 }

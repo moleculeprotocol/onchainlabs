@@ -184,12 +184,9 @@ contract OnChainLab is
     /// @param threshold Attestation threshold for registry checks.
     /// @param validatorData Initialization data for the root validator.
     /// @dev Callable only once by the factory.
-    function initialize(
-        address _registry,
-        address[] calldata attesters,
-        uint8 threshold,
-        bytes calldata validatorData
-    ) external {
+    function initialize(address _registry, address[] calldata attesters, uint8 threshold, bytes calldata validatorData)
+        external
+    {
         // Only the factory can initialize the account
         if (msg.sender != FACTORY) {
             revert InvalidFactory();
@@ -590,7 +587,7 @@ contract OnChainLab is
         external
         view
         returns (bytes4)
-    {      
+    {
         // Prevents circular ownership by preventing the LabNft from being transferred into this account.
         (uint256 chainId, address tokenContract, uint256 tokenId) = token();
         if (msg.sender == tokenContract && receivedTokenId == tokenId) {

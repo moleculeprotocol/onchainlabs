@@ -11,13 +11,7 @@ interface IERC7484Registry {
 
     function check(address module, uint256 moduleType) external view;
 
-    function checkForAccount(
-        address smartAccount,
-        address module,
-        uint256 moduleType
-    )
-        external
-        view;
+    function checkForAccount(address smartAccount, address module, uint256 moduleType) external view;
 
     /*´:°•.°+.*•´.*:˚.°*.˚•´.°:°•.°•.*•´.*:˚.°*.˚•´.°:°•.°+.*•´.*:*/
     /*                   Set internal attester(s)                 */
@@ -25,25 +19,11 @@ interface IERC7484Registry {
 
     function trustAttesters(uint8 threshold, address[] calldata attesters) external;
 
-
     /*´:°•.°+.*•´.*:˚.°*.˚•´.°:°•.°•.*•´.*:˚.°*.˚•´.°:°•.°+.*•´.*:*/
     /*              Check with external attester(s)               */
     /*.•°:°.´+˚.*°.˚:*.´•*.+°.•°:´*.´•*.•°.•°:°.´:•˚°.*°.˚:*.´+°.•*/
 
-    function check(
-        address module,
-        address[] calldata attesters,
-        uint256 threshold
-    )
-        external
-        view;
+    function check(address module, address[] calldata attesters, uint256 threshold) external view;
 
-    function check(
-        address module,
-        uint256 moduleType,
-        address[] calldata attesters,
-        uint256 threshold
-    )
-        external
-        view;
+    function check(address module, uint256 moduleType, address[] calldata attesters, uint256 threshold) external view;
 }
