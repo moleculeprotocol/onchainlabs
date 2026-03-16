@@ -29,14 +29,16 @@ The identity pipeline spans five core contracts:
 
 ## 1) OCL identity derivation (`oclId`)
 
-Defined in `src/utils/OclIdLib.sol`:
+Defined in `src/utils/OclIdLib.sol`. See [OCL Identity Specification v2.0](ocl-id-spec-v2.md) for full normative details.
 
-- Formula:
-  - `oclId = keccak256(abi.encodePacked("ocl:1|evm|", bytes20(tbaAddress)))`
-- Prefix constant:
-  - `OCL_ID_EVM_PREFIX = "ocl:1|evm|"` (`src/types/Constants.sol`)
-- Important encoding rule:
-  - Uses `abi.encodePacked` + raw 20-byte address (`bytes20`), not stringified hex.
+- Formula (v2 structured packed layout):
+  - `oclId = bytes32( (uint256(OCL_ID_VERSION_1) << 248) | (uint256(OCL_ID_NAMESPACE_EVM) << 240) | uint256(uint160(tba)) )`
+- Layout: `[version(1B) | namespace(1B) | padding(10B) | address(20B)]`
+- Constants (`src/types/Constants.sol`):
+  - `OCL_ID_VERSION_1 = 0x01`
+  - `OCL_ID_NAMESPACE_EVM = 0x01`
+  - `OCL_ID_NAMESPACE_SVM = 0x02`
+- Accessor functions in `OclIdLib`: `extractAddress`, `version`, `namespace`, `isStructurallyValid`
 
 ## 2) Canonical account salt derivation
 
@@ -236,7 +238,7 @@ This order is critical because factory binding performs cross-contract validatio
 
 - For indexers, the canonical lifecycle event is `LabNFT.OclIdentityCreated`.
 - For contract reads, prefer `OnChainLabFactory.accountOfToken(tokenId)` and `oclIdOfToken(tokenId)` once factory config is bound.
-- Treat `oclId` as opaque `bytes32`; do not encode business semantics into it.
+- Treat `oclId` as a self-descriptive structured packed `bytes32`; do not encode business semantics beyond what the layout defines (version, namespace, account identifier).
 - If any deterministic derivation input changes (router/registry/chain-id/salt scheme), identity universe changes.
 
 ---
