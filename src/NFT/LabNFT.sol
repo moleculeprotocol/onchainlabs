@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.33;
+
+import {ERC721} from "solady-0.1.26/src/tokens/ERC721.sol";
+import {LibString} from "solady-0.1.26/src/utils/LibString.sol";
+import {Initializable} from "@openzeppelin-contracts-5.6.0/proxy/utils/Initializable.sol";
+import {AccessControl} from "@openzeppelin-contracts-5.6.0/access/AccessControl.sol";
+import {UUPSUpgradeable} from "@openzeppelin-contracts-5.6.0/proxy/utils/UUPSUpgradeable.sol";
+import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
+
+/// @title LabNFT
+/// @notice ERC-721 token used to bind OnChainLab accounts. Deployed behind an ERC1967 proxy (UUPS).
+// aderyn-fp-next-line(contract-locks-ether)
+contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable {
+    // ============================================================================
+    // EVENTS
+    // ============================================================================
+
+    event Mint(address indexed to, uint256 indexed tokenId);
+    event DerivationConfigUpdated(address indexed config);
+    event OclIdentityCreated(
+        address indexed account, bytes32 indexed oclId, uint256 indexed tokenId, bytes32 salt, uint256 canonicalChainId
+    );
+    event Withdrawn(address indexed to, uint256 amount);
+    event BaseURIUpdated(string newBaseURI);
+
+    // ============================================================================
+    // ERRORS
+    // ============================================================================
+
+    error InvalidFactory();
+    error InvalidDerivationConfig();
+    error DerivationConfigAlreadySet();
+    error InvalidAdmin(address admin);
+    error WithdrawFailed();
+
+    // ============================================================================
+    // CONSTANTS
+    // ============================================================================
+
+    /// @notice Role authorizing UUPS implementation upgrades.
+    bytes32 public constant UPGRADER_ROLE = keccak256("UPGRADER_ROLE");
+
+    // ============================================================================
+    // STATE VARIABLES
+    // ============================================================================
+
+    /// @notice Canonical derivation config contract for identity derivation.
+    IOclDerivationConfig public derivationConfig;
+
+    /// @dev Tracks whether `notifyIdentityCreated` has fired for a given tokenId.
+    mapping(uint256 tokenId => bool notified) private _identityNotified;
+
+    /// @dev Counter for the next sequential tokenId assigned by `mint()`.
+    uint256 private _nextTokenId;
+
+    /// @notice Total number of tokens minted.
+    uint256 public totalSupply;
+
+    /// @dev Base URI for off-chain token metadata.
+    string private _baseTokenURI;
+
+    // ============================================================================
+    // CONSTRUCTOR
+    // ============================================================================
+
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
+    // ============================================================================
+    // INITIALIZER
+    // ============================================================================
+
+    /// @notice Initializes the LabNFT proxy instance.
+    /// @dev Can only be called once. Grants DEFAULT_ADMIN_ROLE and UPGRADER_ROLE to admin.
+    /// @param admin Address granted admin and upgrader roles.
+    function initialize(address admin) external initializer {
+        if (admin == address(0)) revert InvalidAdmin(admin);
+        _grantRole(DEFAULT_ADMIN_ROLE, admin);
+        _grantRole(UPGRADER_ROLE, admin);
+    }
+
+    // ============================================================================
+    // EXTERNAL FUNCTIONS
+    // ============================================================================
+
+    /// @notice Mints a new LabNFT to the provided recipient and returns the minted tokenId.
+    /// @param to The recipient address that will receive the newly minted NFT.
+    /// @return tokenId The tokenId that was minted for the recipient.
+    function mint(address to) external payable returns (uint256 tokenId) {
+        tokenId = _nextTokenId++;
+        _mint(to, tokenId);
+        ++totalSupply;
+        emit Mint(to, tokenId);
+    }
+
+    /// @notice Configures the canonical derivation config contract.
+    /// @dev Set-once guard prevents identity-surface drift.
+    /// @param newConfig Address of the IOclDerivationConfig implementation.
+    function setDerivationConfig(address newConfig) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (address(derivationConfig) != address(0)) revert DerivationConfigAlreadySet();
+        if (newConfig == address(0)) revert InvalidDerivationConfig();
+        derivationConfig = IOclDerivationConfig(newConfig);
+        emit DerivationConfigUpdated(newConfig);
+    }
+
+    /// @notice Emits canonical identity creation data once per token.
+    /// @dev No-op on repeated calls to preserve idempotent createAccount behavior.
+    /// @param tokenId The tokenId for which to emit identity data.
+    function notifyIdentityCreated(uint256 tokenId) external {
+        IOclDerivationConfig config = derivationConfig;
+        if (address(config) == address(0)) revert InvalidDerivationConfig();
+        if (_identityNotified[tokenId]) {
+            return;
+        }
+        _identityNotified[tokenId] = true;
+        if (msg.sender != config.factory()) revert InvalidFactory();
+
+        address account = config.accountOf(tokenId);
+        bytes32 oclId = OclIdLib.deriveEvmOclId(account);
+        bytes32 salt = OclIdLib.deriveCanonicalSalt(address(this), tokenId);
+
+        emit OclIdentityCreated(account, oclId, tokenId, salt, config.CANONICAL_CHAIN_ID());
+    }
+
+    /// @notice Returns the deterministic canonical account for a LabNFT token id.
+    /// @param tokenId The tokenId to query.
+    /// @return The canonical account address derived from the derivation config.
+    function accountOf(uint256 tokenId) external view returns (address) {
+        if (address(derivationConfig) == address(0)) revert InvalidDerivationConfig();
+        return derivationConfig.accountOf(tokenId);
+    }
+
+    /// @notice Returns the deterministic canonical oclId for a LabNFT token id.
+    /// @param tokenId The tokenId to query.
+    /// @return The canonical oclId derived from the derivation config.
+    function oclIdOf(uint256 tokenId) external view returns (bytes32) {
+        if (address(derivationConfig) == address(0)) revert InvalidDerivationConfig();
+        return OclIdLib.deriveEvmOclId(derivationConfig.accountOf(tokenId));
+    }
+
+    /// @notice Returns the next tokenId that will be assigned by a public sequential mint.
+    /// @return The next tokenId.
+    function nextTokenId() external view returns (uint256) {
+        return _nextTokenId;
+    }
+
+    /// @notice Updates the base URI for token metadata.
+    /// @dev Can be called multiple times (not set-once). Passing an empty string disables tokenURI output.
+    /// @param newBaseURI The new base URI (e.g., "https://api.molecule.to/nft/metadata/").
+    function setBaseURI(string calldata newBaseURI) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        _baseTokenURI = newBaseURI;
+        emit BaseURIUpdated(newBaseURI);
+    }
+
+    /// @notice Withdraws all ETH held by the contract to the caller.
+    /// @dev Restricted to DEFAULT_ADMIN_ROLE. Reverts if the ETH transfer fails.
+    function withdraw() external onlyRole(DEFAULT_ADMIN_ROLE) {
+        uint256 balance = address(this).balance;
+        (bool success,) = payable(msg.sender).call{value: balance}("");
+        if (!success) revert WithdrawFailed();
+        emit Withdrawn(msg.sender, balance);
+    }
+
+    // ============================================================================
+    // PUBLIC VIEW OVERRIDES
+    // ============================================================================
+
+    /// @notice Returns the token collection name.
+    function name() public pure override returns (string memory) {
+        return "LabNFT";
+    }
+
+    /// @notice Returns the token collection symbol.
+    function symbol() public pure override returns (string memory) {
+        return "LAB";
+    }
+
+    /// @notice Returns the metadata URI for a given token.
+    /// @dev Reverts if the token does not exist. Returns an empty string if _baseTokenURI is not set.
+    /// @param id The tokenId to query.
+    function tokenURI(uint256 id) public view override returns (string memory) {
+        if (_ownerOf(id) == address(0)) revert TokenDoesNotExist();
+        string memory baseURI = _baseTokenURI;
+        if (bytes(baseURI).length == 0) return "";
+        return string(abi.encodePacked(baseURI, LibString.toString(id)));
+    }
+
+    /// @notice ERC-165 interface detection for ERC721 and AccessControl.
+    /// @param interfaceId The interface identifier to check.
+    /// @return True if the interface is supported.
+    function supportsInterface(bytes4 interfaceId) public view override(ERC721, AccessControl) returns (bool) {
+        return ERC721.supportsInterface(interfaceId) || AccessControl.supportsInterface(interfaceId);
+    }
+
+    // ============================================================================
+    // INTERNAL OVERRIDES
+    // ============================================================================
+
+    /// @notice UUPS authorization hook for implementation upgrades.
+    /// @dev Restricted to UPGRADER_ROLE.
+    function _authorizeUpgrade(address) internal override onlyRole(UPGRADER_ROLE) {}
+}
