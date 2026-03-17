@@ -417,7 +417,9 @@ contract MoleculeOclDidRegistryTest is Test {
         assertTrue(registry.hasRole(registry.RELAYER_ROLE(), newRelayer), "new relayer should be granted");
 
         vm.expectRevert(
-            abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, relayer, registry.RELAYER_ROLE())
+            abi.encodeWithSelector(
+                IAccessControl.AccessControlUnauthorizedAccount.selector, relayer, registry.RELAYER_ROLE()
+            )
         );
         vm.prank(relayer);
         registry.linkDid(reqOld, _emptyProof(), _emptyAttestations());

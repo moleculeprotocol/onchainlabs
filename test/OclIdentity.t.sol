@@ -6,7 +6,8 @@ import {Vm} from "forge-std-1.12.0/src/Vm.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
-import {LabNFT} from "src/NFT/LabNFT721A.sol";
+import {LabNFT} from "src/NFT/LabNFT.sol";
+import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967Proxy.sol";
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 
 /// @notice Thin wrapper exposing internal OclIdLib functions for revert testing.
@@ -314,7 +315,10 @@ contract OclIdentityTest is OnChainLabTestBase {
     function test_RevertWhen_CreateAccountWithMissingDerivationConfig() public {
         // Deploy an isolated LabNFT + factory pair but intentionally do not wire derivationConfig.
         vm.startPrank(deployer);
-        LabNFT unconfiguredLabNft = new LabNFT();
+        LabNFT unconfiguredLabNftImpl = new LabNFT();
+        LabNFT unconfiguredLabNft = LabNFT(
+            address(new ERC1967Proxy(address(unconfiguredLabNftImpl), abi.encodeCall(LabNFT.initialize, (deployer))))
+        );
         OnChainLabFactory unconfiguredFactory = new OnChainLabFactory(
             address(erc6551Registry),
             address(erc7484registry),
@@ -339,7 +343,10 @@ contract OclIdentityTest is OnChainLabTestBase {
     function test_RevertWhen_MintAndCreateAccountWithMissingDerivationConfig() public {
         // Deploy an isolated LabNFT + factory pair but intentionally do not wire derivationConfig.
         vm.startPrank(deployer);
-        LabNFT unconfiguredLabNft = new LabNFT();
+        LabNFT unconfiguredLabNftImpl = new LabNFT();
+        LabNFT unconfiguredLabNft = LabNFT(
+            address(new ERC1967Proxy(address(unconfiguredLabNftImpl), abi.encodeCall(LabNFT.initialize, (deployer))))
+        );
         OnChainLabFactory unconfiguredFactory = new OnChainLabFactory(
             address(erc6551Registry),
             address(erc7484registry),
@@ -359,7 +366,10 @@ contract OclIdentityTest is OnChainLabTestBase {
     /// @notice Factory rejects derivation configs whose router does not match this factory's router.
     function test_RevertWhen_DerivationConfigRouterMismatch() public {
         vm.startPrank(deployer);
-        LabNFT isolatedLabNft = new LabNFT();
+        LabNFT isolatedLabNftImpl = new LabNFT();
+        LabNFT isolatedLabNft = LabNFT(
+            address(new ERC1967Proxy(address(isolatedLabNftImpl), abi.encodeCall(LabNFT.initialize, (deployer))))
+        );
         OnChainLabFactory isolatedFactory = new OnChainLabFactory(
             address(erc6551Registry),
             address(erc7484registry),

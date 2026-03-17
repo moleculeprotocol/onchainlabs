@@ -4,7 +4,7 @@ pragma solidity ^0.8.33;
 import {Test} from "forge-std-1.12.0/src/Test.sol";
 import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967Proxy.sol";
 
-import {LabNFT} from "src/NFT/LabNFT721A.sol";
+import {LabNFT} from "src/NFT/LabNFT.sol";
 import {ERC6551Registry} from "src/core/ERC6551Registry.sol";
 import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
 import {RootValidator} from "src/modules/validator/RootValidator.sol";
@@ -62,7 +62,9 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         (moleculeAddr, moleculeKey) = makeAddrAndKey("molecule-attester");
 
         vm.startPrank(deployer);
-        labNft = new LabNFT();
+        LabNFT labNftImpl = new LabNFT();
+        ERC1967Proxy labNftProxy = new ERC1967Proxy(address(labNftImpl), abi.encodeCall(LabNFT.initialize, (deployer)));
+        labNft = LabNFT(address(labNftProxy));
         erc6551Registry = new ERC6551Registry();
         erc7484Registry = new ERC7484Registry();
         rootValidator = new RootValidator();

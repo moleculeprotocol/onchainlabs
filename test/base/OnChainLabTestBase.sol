@@ -7,7 +7,8 @@ import {console2} from "forge-std-1.12.0/src/console2.sol";
 
 import {OnChainLab} from "src/OnChainLab.sol";
 import {ERC6551Registry} from "src/core/ERC6551Registry.sol";
-import {LabNFT} from "src/NFT/LabNFT721A.sol";
+import {LabNFT} from "src/NFT/LabNFT.sol";
+import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967Proxy.sol";
 import {MockCallContract} from "../mock/MockCallContract.sol";
 import {MockExecutor} from "../mock/MockExecutor.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
@@ -75,7 +76,9 @@ contract OnChainLabTestBase is Test {
         moleculeRegistryAttestor = makeAddr("MoleculeRegistryAttestor");
 
         vm.startPrank(deployer);
-        labNft = new LabNFT();
+        LabNFT labNftImpl = new LabNFT();
+        ERC1967Proxy labNftProxy = new ERC1967Proxy(address(labNftImpl), abi.encodeCall(LabNFT.initialize, (deployer)));
+        labNft = LabNFT(address(labNftProxy));
         erc6551Registry = new ERC6551Registry();
         erc7484registry = new ERC7484Registry();
         rootValidator = new RootValidator();

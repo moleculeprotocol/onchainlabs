@@ -5,7 +5,7 @@ import {Vm} from "forge-std-1.12.0/src/Vm.sol";
 import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
-import {LabNFT} from "src/NFT/LabNFT721A.sol";
+import {LabNFT} from "src/NFT/LabNFT.sol";
 import {OclDerivationConfig} from "src/core/OclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 
