@@ -13,3 +13,5 @@ out/
 
 # Soldeer
 /dependencies
+
+settings.local.json
