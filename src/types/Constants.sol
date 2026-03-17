@@ -90,3 +90,8 @@ bytes32 constant CO_ATTESTATION_BINDING_TYPEHASH =
     keccak256("CoAttestationBinding(bytes32 requestHash,bytes32 verifierId,bytes32 proofHash)");
 string constant ODF_CO_ATTEST_VERIFIER_EIP712_NAME = "OdfCoAttestVerifier";
 string constant ODF_CO_ATTEST_VERIFIER_EIP712_VERSION = "1";
+
+// --- Deterministic CREATE2 deployment ---
+// Nick's deterministic CREATE2 deployer. Present on all major EVM chains.
+// See https://github.com/Arachnid/deterministic-deployment-proxy
+address constant DETERMINISTIC_CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;

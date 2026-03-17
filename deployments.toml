@@ -18,6 +18,11 @@ entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"
 molecule_registry_attestor = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
 beacon_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
 
+# CREATE2 deterministic deployment — globally pinned (must match across all chains).
+lab_nft_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+factory_configurator = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+derivation_config_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+
 # Required existing registry (MUST be deployed).
 erc6551_registry = "0x000000006551c19487814612e58FE06813775758"
 
@@ -30,8 +35,9 @@ root_validator = "0x0000000000000000000000000000000000000000"
 molecule_ocl_did_registry_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
 molecule_ocl_did_registry_relayer = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
 odf_co_attest_verifier_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+# NOTE: The odf_kamu_attester and odf_molecule_attester MUST BE DIFFERENT
 odf_kamu_attester = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
-odf_molecule_attester = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+odf_molecule_attester = "0x4DA8c10712982bAD4148A5aea2b3c38c5E0aF00a"
 
 # These are written by the script after a successful deployment.
 factory = "0x0000000000000000000000000000000000000000"
