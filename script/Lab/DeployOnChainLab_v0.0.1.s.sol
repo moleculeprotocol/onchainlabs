@@ -23,7 +23,7 @@ import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967P
 
 import {ERC6551Registry} from "src/core/ERC6551Registry.sol";
 import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
-import {LabNFT} from "src/NFT/LabNFT721A.sol";
+import {LabNFT} from "src/NFT/LabNFT.sol";
 import {RootValidator} from "src/modules/validator/RootValidator.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
 import {OclDerivationConfig} from "src/core/OclDerivationConfig.sol";
@@ -42,6 +42,7 @@ contract Deploy is Script, Config {
     // Deployment artifacts
     ERC6551Registry public erc6551Registry;
     ERC7484Registry public erc7484Registry;
+    LabNFT public labNftImplementation;
     LabNFT public labNft;
     RootValidator public rootValidator;
     OnChainLabFactory public onChainLabFactory;
@@ -101,9 +102,12 @@ contract Deploy is Script, Config {
             erc7484Registry = ERC7484Registry(erc7484RegistryAddress);
         }
 
-        // Deploy or attach to the LabNFT contract.
+        // Deploy or attach to the LabNFT contract (UUPS proxy pattern).
         if (labNftAddress == address(0)) {
-            labNft = new LabNFT();
+            labNftImplementation = new LabNFT();
+            ERC1967Proxy labNftProxy =
+                new ERC1967Proxy(address(labNftImplementation), abi.encodeCall(LabNFT.initialize, (deployer)));
+            labNft = LabNFT(address(labNftProxy));
             labNftAddress = address(labNft);
         } else {
             require(labNftAddress.code.length > 0, "LabNFT not deployed");
@@ -183,6 +187,9 @@ contract Deploy is Script, Config {
         console2.log("Deployer:", deployer);
         console2.log("ERC6551Registry:", erc6551RegistryAddress);
         console2.log("ERC7484Registry:", erc7484RegistryAddress);
+        if (address(labNftImplementation) != address(0)) {
+            console2.log("LabNFT implementation:", address(labNftImplementation));
+        }
         console2.log("LabNFT:", labNftAddress);
         console2.log("RootValidator:", rootValidatorAddress);
         console2.log("OnChainLabFactory:", address(onChainLabFactory));
@@ -288,6 +295,9 @@ contract Deploy is Script, Config {
         json = vm.serializeAddress(obj, "beacon_owner", config.get("beacon_owner").toAddress());
         json = vm.serializeAddress(obj, "erc6551_registry", address(erc6551Registry));
         json = vm.serializeAddress(obj, "erc7484_registry", address(erc7484Registry));
+        if (address(labNftImplementation) != address(0)) {
+            json = vm.serializeAddress(obj, "lab_nft_implementation", address(labNftImplementation));
+        }
         json = vm.serializeAddress(obj, "lab_nft", address(labNft));
         json = vm.serializeAddress(obj, "root_validator", address(rootValidator));
         json = vm.serializeAddress(obj, "factory", address(onChainLabFactory));
