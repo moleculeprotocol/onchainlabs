@@ -326,6 +326,7 @@ contract OclIdentityTest is OnChainLabTestBase {
             moleculeRegistryAttestor,
             address(entryPoint),
             address(rootValidator),
+            deployer,
             deployer
         );
         vm.stopPrank();
@@ -354,6 +355,7 @@ contract OclIdentityTest is OnChainLabTestBase {
             moleculeRegistryAttestor,
             address(entryPoint),
             address(rootValidator),
+            deployer,
             deployer
         );
         vm.stopPrank();
@@ -377,6 +379,7 @@ contract OclIdentityTest is OnChainLabTestBase {
             moleculeRegistryAttestor,
             address(entryPoint),
             address(rootValidator),
+            deployer,
             deployer
         );
         MockDerivationConfig badConfig = new MockDerivationConfig(

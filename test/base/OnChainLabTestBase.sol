@@ -178,6 +178,7 @@ contract OnChainLabTestBase is Test {
             moleculeRegistryAttestor,
             address(entryPoint),
             address(rootValidator),
+            deployer,
             deployer
         );
         onChainLabBeacon = OnChainLabBeacon(onChainLabFactory.BEACON());

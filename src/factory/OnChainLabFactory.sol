@@ -36,7 +36,9 @@ contract OnChainLabFactory {
     address public immutable BEACON; // Optional: set when using the beacon upgrade pattern.
     address public immutable ERC7484_REGISTRY; // This is the module registry contract that will be used to check if modules are approved by the MoleculeRegistryAttestor address.
     address public immutable MOLECULE_REGISTRY_ATTESTOR; // This is the address that will be used to approve modules to the ERC7484registry.
-    address public immutable DEPLOYER;
+    /// @notice Address authorized to call setDerivationConfig(). Explicit arg replaces msg.sender
+    ///         to support deterministic CREATE2 deployment via 0x4e59...deployer.
+    address public immutable FACTORY_CONFIGURATOR;
     IOclDerivationConfig public derivationConfig;
 
     // ============================================================================
@@ -54,7 +56,8 @@ contract OnChainLabFactory {
     error FactoryNotAuthorizedByDerivationConfig(address expectedFactory, address actualFactory);
     error DerivationConfigRouterMismatch(address expectedRouter, address actualRouter);
     error UnauthorizedCreateAccountCaller(address tokenOwner, address caller);
-    error UnauthorizedFactoryConfigurator(address expectedDeployer, address caller);
+    error UnauthorizedFactoryConfigurator(address expectedConfigurator, address caller);
+    error InvalidFactoryConfigurator();
     error DerivationConfigAlreadySet();
     error DerivationConfigLabNftPointerMismatch(address expectedConfig, address actualConfig);
 
@@ -65,6 +68,9 @@ contract OnChainLabFactory {
     /// @notice Deploys the account implementation and optional beacon/router infrastructure.
     /// @dev The factory must deploy the implementation so that it is the only address allowed to
     ///      call initialize() on accounts (enforced by the FACTORY immutable in the implementation).
+    /// @param _factoryConfigurator Address authorized to call setDerivationConfig(). Must be
+    ///        explicitly supplied (not msg.sender) so the factory can be deployed via CREATE2
+    ///        through the deterministic deployer without losing configurator access.
     constructor(
         address _erc6551Registry,
         address _erc7484registry,
@@ -72,16 +78,18 @@ contract OnChainLabFactory {
         address _moleculeRegistryAttestor,
         address _entryPoint,
         address _rootValidator,
-        address _beaconOwner
+        address _beaconOwner,
+        address _factoryConfigurator
     ) {
         if (address(_erc6551Registry).code.length == 0) revert RegistryNotDeployed();
         if (address(_entryPoint).code.length == 0) revert EntryPointNotDeployed();
         if (_moleculeRegistryAttestor == address(0)) revert InitializeError();
         if (_labNftContract == address(0) || _labNftContract.code.length == 0) revert InitializeError();
+        if (_factoryConfigurator == address(0)) revert InvalidFactoryConfigurator();
 
         ERC7484_REGISTRY = _erc7484registry;
         MOLECULE_REGISTRY_ATTESTOR = _moleculeRegistryAttestor;
-        DEPLOYER = msg.sender;
+        FACTORY_CONFIGURATOR = _factoryConfigurator;
 
         // Deploy the implementation from the factory so FACTORY == address(this).
         OnChainLab impl = new OnChainLab(IEntryPoint(_entryPoint), _rootValidator);
@@ -134,7 +142,9 @@ contract OnChainLabFactory {
     /// @notice Binds the canonical derivation config once after deployment.
     /// @dev Called once by deployer after LabNFT/config are wired.
     function setDerivationConfig(address newConfig) external {
-        if (msg.sender != DEPLOYER) revert UnauthorizedFactoryConfigurator(DEPLOYER, msg.sender);
+        if (msg.sender != FACTORY_CONFIGURATOR) {
+            revert UnauthorizedFactoryConfigurator(FACTORY_CONFIGURATOR, msg.sender);
+        }
         if (address(derivationConfig) != address(0)) revert DerivationConfigAlreadySet();
         if (newConfig == address(0)) revert DerivationConfigNotSet();
 

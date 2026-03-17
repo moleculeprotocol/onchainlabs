@@ -77,6 +77,7 @@ contract MoleculeOclDidRegistryFlowTest is Test {
             moleculeRegistryAttestor,
             address(entryPoint),
             address(rootValidator),
+            deployer,
             deployer
         );
 
