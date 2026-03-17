@@ -66,8 +66,8 @@ High-level components:
   Adapter that enforces module attestation on installs.
 - `src/modules/validator/RootValidator.sol`  
   Default validator using NFT ownership as signer.
-- `src/NFT/LabNFT721A.sol`  
-  NFT implementation (ERC721A) used to bind accounts.
+- `src/NFT/LabNFT.sol`
+  NFT implementation (Solady ERC721, UUPS upgradeable) used to bind accounts.
 - `src/types/` and `src/utils/`  
   Packed type definitions, constants, and exec/validation helpers.
 

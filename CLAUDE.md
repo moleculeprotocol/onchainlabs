@@ -65,7 +65,7 @@ src/                          # Source contracts
 ├── identity/                 # DID registry (MoleculeOclDidRegistry)
 ├── interfaces/               # All interfaces (I-prefixed)
 ├── modules/validator/        # Validator modules (RootValidator)
-├── NFT/                      # Token implementation (LabNFT721A)
+├── NFT/                      # Token implementation (LabNFT)
 ├── types/                    # Constants.sol, Types.sol, Structs.sol
 ├── utils/                    # Libraries (*Lib.sol)
 ├── ERC7484Registry/          # Module attestation registry

@@ -102,7 +102,7 @@ Since `oclId` is derived from account address, any drift in registry/router/salt
     - reverts on mismatch (`OclIdMismatch`)
   - calls `LabNFT.notifyIdentityCreated(tokenId)`
 
-## `LabNFT` (`src/NFT/LabNFT721A.sol`)
+## `LabNFT` (`src/NFT/LabNFT.sol`)
 
 - Holds one-time `derivationConfig` pointer (`setDerivationConfig`, set-once).
 - Emits canonical identity event in `notifyIdentityCreated(tokenId)`.
@@ -163,7 +163,7 @@ Result: repeated `createAccount` calls do not create identity drift or duplicate
 ## Invariant 2: Derivation config is bound once and validated
 
 - Factory `setDerivationConfig` is set-once and deployer-gated.
-- LabNFT `setDerivationConfig` is set-once and owner-gated.
+- LabNFT `setDerivationConfig` is set-once and admin-gated (`DEFAULT_ADMIN_ROLE`).
 - Cross-pointer validation prevents partial/mismatched wiring.
 
 ## Invariant 3: Only authorized factory can emit identity lifecycle event
