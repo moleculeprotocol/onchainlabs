@@ -123,33 +123,6 @@ contract OnChainLabTest is OnChainLabTestBase {
         );
     }
 
-    function test_RouterDelegatesToBeaconImplementation() public {
-        address routerImpl = onChainLabRouter.implementation();
-        address beaconImpl = UpgradeableBeacon(address(onChainLabBeacon)).implementation();
-        assertEq(routerImpl, beaconImpl, "Router should return beacon's implementation");
-        assertEq(
-            routerImpl, address(onChainLabImplementation), "Router should return original implementation initially"
-        );
-
-        vm.startPrank(deployer);
-        IEntryPoint entryPointInterface = IEntryPoint(address(entryPoint));
-        MockUpgradedOnChainLab upgradedImplementation =
-            new MockUpgradedOnChainLab(entryPointInterface, address(rootValidator));
-        UpgradeableBeacon(address(onChainLabBeacon)).upgradeTo(address(upgradedImplementation));
-        vm.stopPrank();
-
-        address routerImplAfterUpgrade = onChainLabRouter.implementation();
-        address beaconImplAfterUpgrade = UpgradeableBeacon(address(onChainLabBeacon)).implementation();
-        assertEq(
-            routerImplAfterUpgrade, beaconImplAfterUpgrade, "Router should return beacon's upgraded implementation"
-        );
-        assertEq(
-            routerImplAfterUpgrade,
-            address(upgradedImplementation),
-            "Router should return upgraded implementation after beacon upgrade"
-        );
-    }
-
     function test_FactoryCreateAccountIsIdempotent() public {
         vm.startPrank(user1);
         labNft.mint(user1);
@@ -178,32 +151,6 @@ contract OnChainLabTest is OnChainLabTestBase {
             user1,
             "Account should still be functional after multiple createAccount calls"
         );
-    }
-
-    function test_RouterReturnsCorrectImplementation() public {
-        address routerImpl = onChainLabRouter.implementation();
-        address beaconImpl = UpgradeableBeacon(address(onChainLabBeacon)).implementation();
-        assertEq(routerImpl, beaconImpl, "Router implementation should match beacon implementation");
-        assertEq(routerImpl, address(onChainLabImplementation), "Router should return original implementation");
-
-        vm.startPrank(deployer);
-        IEntryPoint entryPointInterface = IEntryPoint(address(entryPoint));
-        MockUpgradedOnChainLab upgradedImplementation =
-            new MockUpgradedOnChainLab(entryPointInterface, address(rootValidator));
-        UpgradeableBeacon(address(onChainLabBeacon)).upgradeTo(address(upgradedImplementation));
-        vm.stopPrank();
-
-        address routerImplAfter = onChainLabRouter.implementation();
-        address beaconImplAfter = UpgradeableBeacon(address(onChainLabBeacon)).implementation();
-        assertEq(
-            routerImplAfter, beaconImplAfter, "Router implementation should match beacon implementation after upgrade"
-        );
-        assertEq(routerImplAfter, address(upgradedImplementation), "Router should return upgraded implementation");
-    }
-
-    function test_RouterReturnsCorrectBeacon() public {
-        address routerBeacon = onChainLabRouter.beacon();
-        assertEq(routerBeacon, address(onChainLabBeacon), "Router should return the correct beacon address");
     }
 
     function test_BeaconOwnershipCanBeTransferred() public {
@@ -377,20 +324,5 @@ contract OnChainLabTest is OnChainLabTestBase {
         vm.stopPrank();
 
         assertTrue(mockCallContract.switchIsOn(), "Switch should be flipped");
-    }
-
-    function test_Gas_RouterOverhead() public {
-        vm.startPrank(user1);
-        labNft.mint(user1);
-        vm.stopPrank();
-
-        bytes32 salt = bytes32(0);
-        address account = _createAccount(salt, 0);
-        OnChainLab accountContract = OnChainLab(payable(account));
-
-        vm.startSnapshotGas("RouterOwnerCall");
-        address owner = accountContract.owner();
-        uint256 routerGas = vm.stopSnapshotGas("RouterOwnerCall");
-        assertEq(owner, user1, "Owner should be user1");
     }
 }
