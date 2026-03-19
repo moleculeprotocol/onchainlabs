@@ -5,6 +5,7 @@ import {OnChainLabTestSetup} from "./OnChainLabTestSetup.sol";
 import {Vm} from "forge-std-1.12.0/src/Vm.sol";
 import {console2} from "forge-std-1.12.0/src/console2.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
+import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
 import {ERC6551Registry} from "src/core/ERC6551Registry.sol";
 import {LabNFT} from "src/NFT/LabNFT.sol";
 import {MockCallContract} from "../mock/MockCallContract.sol";
@@ -360,7 +361,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         data = abi.encodeWithSelector(MockCallContract.flipSwitch.selector);
         value = 1 ether;
         operation = 0; // 0 = call
-        vm.expectRevert(abi.encodeWithSelector(OnChainLab.InvalidCaller.selector));
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.InvalidCaller.selector));
         OnChainLab(payable(accountProxy)).execute(address(mockCallContract), value, data, operation);
 
         console2.logBytes(result);
@@ -379,7 +380,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         bytes32 salt = bytes32(0);
         accountProxy = _createAccount(salt, 0);
 
-        vm.expectRevert(OnChainLab.SelfOwnershipNotAllowed.selector);
+        vm.expectRevert(IOnChainLab.SelfOwnershipNotAllowed.selector);
         labNft.safeTransferFrom(user1, accountProxy, 0);
 
         vm.stopPrank();
@@ -685,7 +686,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         attestors[0] = moleculeRegistryAttestor;
         uint8 threshold = 1;
         bytes memory validatorData = abi.encodePacked(address(onChainLabImplementation));
-        vm.expectRevert(OnChainLab.AlreadyInitialized.selector);
+        vm.expectRevert(IOnChainLab.AlreadyInitialized.selector);
         vm.prank(address(onChainLabFactory));
         onChainLabImplementation.initialize(address(erc7484registry), attestors, threshold, validatorData);
 
@@ -712,7 +713,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         uint8 threshold = 1;
         bytes memory validatorData = abi.encodePacked(address(account));
 
-        vm.expectRevert(OnChainLab.AlreadyInitialized.selector);
+        vm.expectRevert(IOnChainLab.AlreadyInitialized.selector);
         vm.prank(address(onChainLabFactory));
         OnChainLab(payable(account)).initialize(address(erc7484registry), attesters, threshold, validatorData);
     }
@@ -945,7 +946,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         );
 
         // Expect the registry check to revert because the executor is not attested.
-        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector); // Registry should reject unapproved executors.
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector); // Registry should reject unapproved executors.
 
         // Attempt to execute via the executor and trigger the registry check.
         mockExecutor.sudoDoExec(IERC7579Account(accountProxy), mode, data); // Calls executeFromExecutor on the account.
@@ -977,7 +978,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         );
 
         // Expect the registry check to revert because the attestation is revoked.
-        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector); // Revoked attestations are ignored.
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector); // Revoked attestations are ignored.
 
         // Attempt to execute via the executor and trigger the registry check.
         mockExecutor.sudoDoExec(IERC7579Account(accountProxy), mode, data); // Calls executeFromExecutor on the account.
@@ -1343,7 +1344,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
                 selectorData: abi.encodePacked("fallbackData")
             })
         );
-        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector);
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector);
         vm.prank(address(entryPoint));
         OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData);
     }
@@ -1596,7 +1597,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         OnChainLab account = OnChainLab(payable(accountProxy));
         address user2 = makeAddr("user2");
 
-        vm.expectRevert(OnChainLab.InvalidCaller.selector);
+        vm.expectRevert(IOnChainLab.InvalidCaller.selector);
         vm.prank(user2);
         account.invalidateNonce(5);
     }
@@ -1776,7 +1777,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     function test_RevertWhen_UninstallModuleCalledByNonEntryPoint() public {
         initializeRootValidator();
 
-        vm.expectRevert(OnChainLab.InvalidCaller.selector);
+        vm.expectRevert(IOnChainLab.InvalidCaller.selector);
         vm.prank(user1);
         OnChainLab(payable(accountProxy)).uninstallModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes(""));
     }
@@ -1785,7 +1786,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     function test_RevertWhen_UninstallModuleInvalidType() public {
         initializeRootValidator();
 
-        vm.expectRevert(OnChainLab.InvalidModuleType.selector);
+        vm.expectRevert(IOnChainLab.InvalidModuleType.selector);
         vm.prank(address(entryPoint));
         OnChainLab(payable(accountProxy)).uninstallModule(type(uint256).max, address(mockExecutor), bytes(""));
     }
@@ -1860,7 +1861,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         initializeRootValidator();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
 
-        vm.expectRevert(OnChainLab.InvalidSelector.selector);
+        vm.expectRevert(IOnChainLab.InvalidSelector.selector);
         vm.prank(address(entryPoint));
         OnChainLab(payable(accountProxy))
             .uninstallModule(
@@ -1877,7 +1878,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
         _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
 
-        vm.expectRevert(OnChainLab.InvalidSelector.selector);
+        vm.expectRevert(IOnChainLab.InvalidSelector.selector);
         vm.prank(address(entryPoint));
         OnChainLab(payable(accountProxy))
             .uninstallModule(

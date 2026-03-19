@@ -56,6 +56,7 @@ import {OclIdLib} from "src/utils/OclIdLib.sol";
 // ERC7484 Registry Imports
 import {ERC7484RegistryAdapter} from "src/ERC7484Registry/ERC7484RegistryAdapter.sol";
 import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
+import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
 
 /// @title OnChainLab
 /// @notice ERC-6551/4337/7579 compatible account with modular execution and validation.
@@ -72,7 +73,8 @@ contract OnChainLab is
     // IERC4337AccountExecutable // TODO: Add this interface
     IERC7579Account,
     ValidationManager,
-    ERC7484RegistryAdapter
+    ERC7484RegistryAdapter,
+    IOnChainLab
 {
     /// @notice The factory address that deployed this account
     ///      It ensures the account can only be initialized by the factory that deployed it.
@@ -98,48 +100,6 @@ contract OnChainLab is
     ///      - With state tracking, user2 can verify the state hasn't changed between listing and purchase
     /// @dev The state is public, making it easy for external contracts to query and verify the account's state
     uint256 public state;
-
-    // ============================================================================
-    // ERRORS
-    // ============================================================================
-
-    /// @notice Custom error for invalid factory
-    /// @dev This error is thrown when msg.sender is not the factory during initialization
-    error InvalidFactory();
-    /// @notice Custom error for already initialized accounts
-    error AlreadyInitialized();
-
-    /// @notice Custom error for invalid caller
-    /// @dev This error is thrown when the function caller is invalid (eg not EntryPoint or owner)
-    error InvalidCaller();
-
-    /// @notice Custom error for invalid module type
-    /// @dev This error is thrown when the module type is invalid during module installation
-    error InvalidModuleType();
-
-    /// @notice Custom error for invalid operation.
-    /// @dev Thrown when unsupported call type is requested.
-    error InvalidOperation();
-
-    /// @notice Custom error for invalid executor
-    /// @dev This error is thrown when the executor is invalid in executeFromExecutor
-    error InvalidExecutor();
-
-    /// @notice Custom error for invalid selector
-    /// @dev This error is thrown when the selector is invalid in fallback()
-    error InvalidSelector();
-
-    /// @notice Custom error for unsupported call type
-    /// @dev This error is thrown when the call type is not supported in fallback()
-    error UnsupportedCallType();
-
-    /// @notice Custom error for rejecting self-owned LabNFT transfers
-    /// @dev Prevents transferring the bound LabNFT into its own account
-    error SelfOwnershipNotAllowed();
-
-    /// @notice Custom error for invalid init data during module installation
-    /// @dev This error is thrown when the init data is invalid
-    error InvalidModuleInitData();
 
     // ============================================================================
     // MODIFIERS
@@ -345,6 +305,8 @@ contract OnChainLab is
     function withdraw(address to, uint256 amount) external onlyEntryPointOrOwner {
         state++;
         (bool success,) = to.call{value: amount}("");
+        if (!success) revert WithdrawFailed();
+        emit WithdrawExecuted(to, amount);
     }
 
     /// @notice Invalidates validator installation nonces below `newNonce`.

@@ -34,7 +34,11 @@ contract RootValidator is IValidator {
     // EVENTS
     // ============================================================================
 
+    /// @notice Emitted when a root validator is registered for an OnChainLab account.
     event RootValidatorRegistered(address indexed onchainlab);
+
+    /// @notice Emitted when a root validator is unregistered from an OnChainLab account.
+    event RootValidatorUnregistered(address indexed onchainlab);
 
     // ============================================================================
     // EXTERNAL FUNCTIONS
@@ -48,6 +52,7 @@ contract RootValidator is IValidator {
 
     function onUninstall(bytes calldata) external payable override {
         if (!_isInitialized(msg.sender)) revert NotInitialized(msg.sender);
+        emit RootValidatorUnregistered(ecdsaValidatorStorage[msg.sender].onchainlab);
         delete ecdsaValidatorStorage[msg.sender];
     }
 

@@ -5,6 +5,7 @@ import {Test} from "forge-std-1.12.0/src/Test.sol";
 import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967Proxy.sol";
 
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
+import {IOnChainLabFactory} from "src/interfaces/IOnChainLabFactory.sol";
 import {ERC6551Registry} from "src/core/ERC6551Registry.sol";
 import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
 import {LabNFT} from "src/NFT/LabNFT.sol";
@@ -93,7 +94,7 @@ contract OnChainLabFactoryTest is Test {
 
         // Attacker tries to set derivation config.
         vm.expectRevert(
-            abi.encodeWithSelector(OnChainLabFactory.UnauthorizedFactoryConfigurator.selector, configurator, attacker)
+            abi.encodeWithSelector(IOnChainLabFactory.UnauthorizedFactoryConfigurator.selector, configurator, attacker)
         );
         vm.prank(attacker);
         factory.setDerivationConfig(address(0xBEEF));
@@ -102,7 +103,7 @@ contract OnChainLabFactoryTest is Test {
     /// @notice Constructor reverts on address(0) factoryConfigurator.
     function test_RevertWhen_FactoryConfigurator_ZeroAddress() public {
         vm.startPrank(deployer);
-        vm.expectRevert(OnChainLabFactory.InvalidFactoryConfigurator.selector);
+        vm.expectRevert(IOnChainLabFactory.InvalidFactoryConfigurator.selector);
         new OnChainLabFactory(
             address(erc6551Registry),
             address(erc7484Registry),

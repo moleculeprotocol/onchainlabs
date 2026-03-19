@@ -1,10 +1,4 @@
 {
-  "AccountCreation": "315761",
-  "AccountCreationAndInit": "315772",
-  "AccountInitialization": "10249",
-  "DirectExecute": "62397",
-  "OwnerCall": "4582",
-  "RootValidatorCall": "3814",
-  "StateCall": "5721",
-  "UserOpExecution": "120773"
+  "AccountCreation": "318390",
+  "AccountCreationAndInit": "318401"
 }

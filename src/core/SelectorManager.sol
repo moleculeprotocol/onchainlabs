@@ -2,14 +2,8 @@
 pragma solidity ^0.8.33;
 
 import {IModule} from "../interfaces/IERC7579Modules.sol";
-import {IERC7579Account} from "../interfaces/IERC7579Account.sol";
 import {CallType, CallerPolicy} from "../types/Types.sol";
-import {
-    SELECTOR_MANAGER_STORAGE_SLOT,
-    CALLTYPE_SINGLE,
-    CALLTYPE_DELEGATECALL,
-    MODULE_TYPE_FALLBACK
-} from "../types/Constants.sol";
+import {SELECTOR_MANAGER_STORAGE_SLOT, CALLTYPE_SINGLE, CALLTYPE_DELEGATECALL} from "../types/Constants.sol";
 
 abstract contract SelectorManager {
     // ============================================================================
@@ -25,6 +19,18 @@ abstract contract SelectorManager {
     struct SelectorStorage {
         mapping(bytes4 => SelectorConfig) selectorConfig;
     }
+
+    // ============================================================================
+    // EVENTS
+    // ============================================================================
+
+    /// @notice Emitted when a fallback selector is installed.
+    event FallbackSelectorInstalled(
+        bytes4 indexed selector, address indexed module, CallType callType, CallerPolicy callerPolicy
+    );
+
+    /// @notice Emitted when a fallback selector is uninstalled.
+    event FallbackSelectorUninstalled(bytes4 indexed selector, address indexed module);
 
     // ============================================================================
     // ERRORS
@@ -72,7 +78,7 @@ abstract contract SelectorManager {
         ss.module = module;
         ss.callType = callType;
         ss.callerPolicy = callerPolicy;
-        emit IERC7579Account.ModuleInstalled(MODULE_TYPE_FALLBACK, module);
+        emit FallbackSelectorInstalled(selector, module, callType, callerPolicy);
     }
 
     function _selectorConfig(bytes4 selector) internal view returns (SelectorConfig storage config) {
@@ -92,5 +98,8 @@ abstract contract SelectorManager {
         callType = ss.callType;
         ss.module = address(0);
         ss.callType = CallType.wrap(bytes1(0x00));
+        if (target != address(0)) {
+            emit FallbackSelectorUninstalled(selector, target);
+        }
     }
 }

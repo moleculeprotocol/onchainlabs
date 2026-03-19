@@ -8,4 +8,8 @@ interface IOclDerivationConfig {
     function CANONICAL_CHAIN_ID() external view returns (uint256);
     function factory() external view returns (address);
     function accountOf(uint256 tokenId) external view returns (address account);
+
+    /// @notice Sets the currently authorized factory for identity notifications.
+    /// @param newFactory The new factory address.
+    function setFactory(address newFactory) external;
 }

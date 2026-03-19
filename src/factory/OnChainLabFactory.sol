@@ -10,23 +10,14 @@ import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 import {IERC721} from "@openzeppelin-contracts-5.6.0/interfaces/IERC721.sol";
-
-/// @notice Minimal interface for minting a LabNFT to a recipient and returning the tokenId.
-interface ILabNFTMint {
-    /// @notice Mints a LabNFT to the recipient and returns the minted tokenId.
-    function mint(address to) external payable returns (uint256 tokenId);
-
-    /// @notice Emits canonical identity event once for token creation.
-    function notifyIdentityCreated(uint256 tokenId) external;
-
-    /// @notice Returns derivation config contract used by the LabNFT.
-    function derivationConfig() external view returns (address);
-}
+import {IOnChainLabFactory} from "src/interfaces/IOnChainLabFactory.sol";
+import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
+import {ILabNFT} from "src/interfaces/ILabNFT.sol";
 
 /// @title OnChainLabFactory
 /// @notice Factory for creating OnChainLab accounts.
 // aderyn-fp-next-line(contract-locks-ether)
-contract OnChainLabFactory {
+contract OnChainLabFactory is IOnChainLabFactory {
     // ============================================================================
     // STATE VARIABLES
     // ============================================================================
@@ -40,26 +31,6 @@ contract OnChainLabFactory {
     ///         to support deterministic CREATE2 deployment via 0x4e59...deployer.
     address public immutable FACTORY_CONFIGURATOR;
     IOclDerivationConfig public derivationConfig;
-
-    // ============================================================================
-    // ERRORS
-    // ============================================================================
-
-    error InitializeError();
-    error ImplementationNotDeployed();
-    error RegistryNotDeployed();
-    error RouterNotDeployed();
-    error EntryPointNotDeployed();
-    error InvalidBeaconOwner();
-    error OclIdMismatch(bytes32 expected, bytes32 actual);
-    error DerivationConfigNotSet();
-    error FactoryNotAuthorizedByDerivationConfig(address expectedFactory, address actualFactory);
-    error DerivationConfigRouterMismatch(address expectedRouter, address actualRouter);
-    error UnauthorizedCreateAccountCaller(address tokenOwner, address caller);
-    error UnauthorizedFactoryConfigurator(address expectedConfigurator, address caller);
-    error InvalidFactoryConfigurator();
-    error DerivationConfigAlreadySet();
-    error DerivationConfigLabNftPointerMismatch(address expectedConfig, address actualConfig);
 
     // ============================================================================
     // CONSTRUCTOR
@@ -122,7 +93,7 @@ contract OnChainLabFactory {
         address tokenOwner = IERC721(labNftContract).ownerOf(tokenId);
         if (msg.sender != tokenOwner) revert UnauthorizedCreateAccountCaller(tokenOwner, msg.sender);
         // Route to the internal helper so the logic is shared with mintAndCreateAccount.
-        return _createAccount(config, labNftContract, tokenId);
+        return _createAccount(config, labNftContract, tokenId, false);
     }
 
     /// @notice Mints a LabNFT and creates/initializes a bound account in one transaction.
@@ -134,9 +105,9 @@ contract OnChainLabFactory {
         IOclDerivationConfig config = _getDerivationConfig();
         address labNftContract = config.LAB_NFT();
         // Mint the NFT directly to the to address.
-        tokenId = ILabNFTMint(labNftContract).mint{value: msg.value}(to);
+        tokenId = ILabNFT(labNftContract).mint{value: msg.value}(to);
         // Create and initialize the account bound to the freshly minted tokenId.
-        account = _createAccount(config, labNftContract, tokenId);
+        account = _createAccount(config, labNftContract, tokenId, true);
     }
 
     /// @notice Binds the canonical derivation config once after deployment.
@@ -162,10 +133,12 @@ contract OnChainLabFactory {
             revert FactoryNotAuthorizedByDerivationConfig(expectedFactory, address(this));
         }
 
-        address nftConfigPointer = ILabNFTMint(config.LAB_NFT()).derivationConfig();
+        address nftConfigPointer = address(ILabNFT(config.LAB_NFT()).derivationConfig());
         if (nftConfigPointer != newConfig) {
             revert DerivationConfigLabNftPointerMismatch(newConfig, nftConfigPointer);
         }
+
+        emit DerivationConfigBound(newConfig, msg.sender);
     }
 
     /// @notice Returns the canonical account address for a LabNFT tokenId.
@@ -176,6 +149,47 @@ contract OnChainLabFactory {
     /// @notice Returns the canonical oclId for a LabNFT tokenId.
     function oclIdOfToken(uint256 tokenId) external view returns (bytes32) {
         return OclIdLib.deriveEvmOclId(accountOfToken(tokenId), tokenId);
+    }
+
+    /// @notice Returns canonical account addresses for multiple LabNFT tokenIds in a single call.
+    /// @param tokenIds Array of tokenIds to query.
+    /// @return accounts Array of canonical account addresses, positionally matching the input.
+    function accountsOfTokens(uint256[] calldata tokenIds) external view returns (address[] memory accounts) {
+        IOclDerivationConfig config = _getDerivationConfig();
+        uint256 len = tokenIds.length;
+        accounts = new address[](len);
+        for (uint256 i = 0; i < len; i++) {
+            accounts[i] = config.accountOf(tokenIds[i]);
+        }
+    }
+
+    /// @notice Returns canonical oclIds for multiple LabNFT tokenIds in a single call.
+    /// @param tokenIds Array of tokenIds to query.
+    /// @return ids Array of canonical oclIds, positionally matching the input.
+    function oclIdsOfTokens(uint256[] calldata tokenIds) external view returns (bytes32[] memory ids) {
+        uint256 len = tokenIds.length;
+        ids = new bytes32[](len);
+        for (uint256 i = 0; i < len; i++) {
+            ids[i] = OclIdLib.deriveEvmOclId(accountOfToken(tokenIds[i]), tokenIds[i]);
+        }
+    }
+
+    /// @notice Returns the key derivation config parameters in a single call.
+    /// @dev Convenience getter that saves frontends from a second RPC call to the config contract.
+    /// @return registry The ERC-6551 registry address.
+    /// @return router The router address.
+    /// @return labNft The LabNFT contract address.
+    /// @return canonicalChainId The canonical chain ID.
+    function getDerivationConfigDetails()
+        external
+        view
+        returns (address registry, address router, address labNft, uint256 canonicalChainId)
+    {
+        IOclDerivationConfig config = _getDerivationConfig();
+        registry = config.REGISTRY();
+        router = config.ROUTER();
+        labNft = config.LAB_NFT();
+        canonicalChainId = config.CANONICAL_CHAIN_ID();
     }
 
     /// @notice Re-runs account initialization checks through the factory.
@@ -194,7 +208,7 @@ contract OnChainLabFactory {
 
     /// @notice Internal helper to create and initialize a canonical account for a LabNFT token.
     /// @dev Shared by createAccount and mintAndCreateAccount to keep behavior consistent.
-    function _createAccount(IOclDerivationConfig config, address labNftContract, uint256 tokenId)
+    function _createAccount(IOclDerivationConfig config, address labNftContract, uint256 tokenId, bool mintedInSameTx)
         internal
         returns (address)
     {
@@ -222,7 +236,9 @@ contract OnChainLabFactory {
         bytes32 actualOclId = accountContract.oclId();
         if (actualOclId != expectedOclId) revert OclIdMismatch(expectedOclId, actualOclId);
 
-        ILabNFTMint(labNftContract).notifyIdentityCreated(tokenId);
+        ILabNFT(labNftContract).notifyIdentityCreated(tokenId);
+
+        emit AccountProvisioned(tokenId, account, msg.sender, mintedInSameTx);
 
         return account;
     }
@@ -247,7 +263,7 @@ contract OnChainLabFactory {
         // Try initialize immediately; if it was already initialized, keep idempotent behavior.
         try accountContract.initialize(ERC7484_REGISTRY, attesters, threshold, validatorData) {}
         catch (bytes memory reason) {
-            bytes4 alreadyInitializedSelector = OnChainLab.AlreadyInitialized.selector;
+            bytes4 alreadyInitializedSelector = IOnChainLab.AlreadyInitialized.selector;
             // forge-lint: disable-next-line(unsafe-typecast)
             bytes4 errorSelector = bytes4(reason);
             if (errorSelector != alreadyInitializedSelector) {

@@ -17,6 +17,7 @@ import {
     MODULE_TYPE_VALIDATOR,
     MAX_NONCE_INCREMENT_SIZE
 } from "src/types/Constants.sol";
+import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
 
 /**
  * ValidationManager inherits from SelectorManager and ExecutorManager to provide
@@ -49,13 +50,6 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
         /// @notice Configuration for each validator/permission module.
         mapping(ValidationId => ValidationConfig) validationConfig;
     }
-
-    // ============================================================================
-    // EVENTS
-    // ============================================================================
-
-    event RootValidatorUpdated(ValidationId rootValidator);
-    event NonceInvalidated(uint32 newNonce);
 
     // ============================================================================
     // ERRORS
@@ -96,7 +90,7 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
     function _setRootValidator(ValidationId _rootValidator) internal {
         ValidationStorage storage vs = _validationStorage();
         vs.rootValidator = _rootValidator;
-        emit RootValidatorUpdated(_rootValidator);
+        emit IOnChainLab.RootValidatorUpdated(_rootValidator);
     }
 
     function _installValidation(ValidationId vId, ValidationConfig memory config, bytes calldata validatorData)
@@ -145,6 +139,7 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
         if (state.currentNonce < state.validNonceFrom) {
             state.currentNonce = state.validNonceFrom;
         }
+        emit IOnChainLab.NonceInvalidated(nonce);
     }
 
     function _validateUserOp(

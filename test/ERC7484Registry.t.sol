@@ -3,6 +3,7 @@ pragma solidity ^0.8.33;
 
 import {Test} from "forge-std-1.12.0/src/Test.sol";
 import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
+import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 import {MODULE_TYPE_EXECUTOR, MODULE_TYPE_FALLBACK} from "src/types/Constants.sol";
 
 /// @notice Minimal contract to provide non-zero code length for module tests.
@@ -74,7 +75,7 @@ contract ERC7484RegistryTest is Test {
 
         // Expect the check to fail because the valid count is now zero.
         vm.prank(account); // Make the registry read msg.sender as the account.
-        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector); // Expect threshold failure.
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector); // Expect threshold failure.
         registry.check(address(module)); // Should revert since revocation is ignored in counts.
     }
 
@@ -101,7 +102,7 @@ contract ERC7484RegistryTest is Test {
 
         // Expect the check to fail because the attestation is expired.
         vm.prank(account); // Make the registry read msg.sender as the account.
-        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector); // Expect threshold failure.
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector); // Expect threshold failure.
         registry.check(address(module)); // Should revert since expired is ignored in counts.
     }
 
@@ -129,7 +130,7 @@ contract ERC7484RegistryTest is Test {
 
         // Expect failure because only 1 of 2 attestations exist.
         vm.prank(account); // Make the registry read msg.sender as the account.
-        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector); // Expect threshold failure.
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector); // Expect threshold failure.
         registry.check(address(module)); // Should revert due to insufficient attestations.
 
         // Attest again with attester2 to reach the threshold.
@@ -150,7 +151,7 @@ contract ERC7484RegistryTest is Test {
         attesters[1] = attester1; // Put the lower address second.
 
         // Expect the check call to revert due to InvalidAttesters.
-        vm.expectRevert(ERC7484Registry.InvalidAttesters.selector); // Expect invalid attester ordering.
+        vm.expectRevert(IERC7484Registry.InvalidAttesters.selector); // Expect invalid attester ordering.
         registry.check(address(module), attesters, 1); // Call external check with unsorted list.
     }
 
@@ -162,11 +163,11 @@ contract ERC7484RegistryTest is Test {
         attesters[0] = attester1; // Use attester1 as the only entry.
 
         // Expect failure when threshold is zero.
-        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector); // Expect threshold validation failure.
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector); // Expect threshold validation failure.
         registry.check(address(module), attesters, 0); // Pass an invalid zero threshold.
 
         // Expect failure when threshold is greater than list length.
-        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector); // Expect threshold validation failure.
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector); // Expect threshold validation failure.
         registry.check(address(module), attesters, 2); // Pass a threshold larger than attesters length.
     }
 
@@ -187,7 +188,7 @@ contract ERC7484RegistryTest is Test {
 
         // Expect failure when checking as fallback.
         vm.prank(account); // Make the registry read msg.sender as the account.
-        vm.expectRevert(ERC7484Registry.ThresholdNotMet.selector); // Expect threshold failure.
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector); // Expect threshold failure.
         registry.check(address(module), MODULE_TYPE_FALLBACK); // Mismatched type should not count.
     }
 
@@ -197,11 +198,11 @@ contract ERC7484RegistryTest is Test {
         address eoa = makeAddr("eoa"); // Use a deterministic address with no code.
 
         // Expect failure for the zero address.
-        vm.expectRevert(ERC7484Registry.InvalidModule.selector); // Expect invalid module error.
+        vm.expectRevert(IERC7484Registry.InvalidModule.selector); // Expect invalid module error.
         registry.attest(address(0), MODULE_TYPE_EXECUTOR, 0, bytes("")); // Attest zero address.
 
         // Expect failure for an address with no code.
-        vm.expectRevert(ERC7484Registry.InvalidModule.selector); // Expect invalid module error.
+        vm.expectRevert(IERC7484Registry.InvalidModule.selector); // Expect invalid module error.
         registry.attest(eoa, MODULE_TYPE_EXECUTOR, 0, bytes("")); // Attest EOA with no code.
     }
 }

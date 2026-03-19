@@ -75,4 +75,15 @@ interface IMoleculeOclDidRegistry {
     function setDerivationConfig(address derivationConfig) external;
 
     function setRelayer(address oldRelayer, address newRelayer) external;
+
+    /// @notice Initializes the registry proxy instance.
+    /// @param admin Address granted admin roles.
+    /// @param relayer Address granted the relayer role.
+    function initialize(address admin, address relayer) external;
+
+    /// @notice Pauses all DID operations.
+    function pause() external;
+
+    /// @notice Unpauses all DID operations.
+    function unpause() external;
 }

@@ -11,6 +11,7 @@ import {ERC1967Utils} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967U
 import {ERC721} from "solady-0.1.26/src/tokens/ERC721.sol";
 
 import {LabNFT} from "src/NFT/LabNFT.sol";
+import {ILabNFT} from "src/interfaces/ILabNFT.sol";
 import {MockLabNFTV2} from "test/mock/MockLabNFTV2.sol";
 
 import {OnChainLabTestSetup} from "test/base/OnChainLabTestSetup.sol";
@@ -71,7 +72,7 @@ contract LabNFTTest is Test {
 
     function test_RevertWhen_Initialize_ZeroAdmin() public {
         LabNFT impl = new LabNFT();
-        vm.expectRevert(abi.encodeWithSelector(LabNFT.InvalidAdmin.selector, address(0)));
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.InvalidAdmin.selector, address(0)));
         new ERC1967Proxy(address(impl), abi.encodeCall(LabNFT.initialize, (address(0))));
     }
 
@@ -351,13 +352,13 @@ contract LabNFTTest is Test {
         vm.prank(admin);
         labNft.setDerivationConfig(mockConfig);
 
-        vm.expectRevert(LabNFT.DerivationConfigAlreadySet.selector);
+        vm.expectRevert(ILabNFT.DerivationConfigAlreadySet.selector);
         vm.prank(admin);
         labNft.setDerivationConfig(makeAddr("config2"));
     }
 
     function test_RevertWhen_SetDerivationConfig_ZeroAddress() public {
-        vm.expectRevert(LabNFT.InvalidDerivationConfig.selector);
+        vm.expectRevert(ILabNFT.InvalidDerivationConfig.selector);
         vm.prank(admin);
         labNft.setDerivationConfig(address(0));
     }

@@ -3,8 +3,7 @@
 pragma solidity ^0.8.33;
 
 import {IExecutor, IModule} from "../interfaces/IERC7579Modules.sol";
-import {IERC7579Account} from "../interfaces/IERC7579Account.sol";
-import {EXECUTOR_MANAGER_STORAGE_SLOT, MODULE_TYPE_EXECUTOR} from "../types/Constants.sol";
+import {EXECUTOR_MANAGER_STORAGE_SLOT} from "../types/Constants.sol";
 
 abstract contract ExecutorManager {
     // ============================================================================
@@ -43,7 +42,6 @@ abstract contract ExecutorManager {
     function _installExecutorWithoutInit(IExecutor executor) internal {
         ExecutorConfig storage config = _executorConfig(executor);
         config.installed = true;
-        emit IERC7579Account.ModuleInstalled(MODULE_TYPE_EXECUTOR, address(executor));
     }
 
     function _executorConfig(IExecutor executor) internal view returns (ExecutorConfig storage config) {

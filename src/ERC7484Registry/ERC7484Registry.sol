@@ -9,15 +9,6 @@ contract ERC7484Registry is IERC7484Registry {
     // TYPE DECLARATIONS
     // ============================================================================
 
-    struct AttestationRecord {
-        uint48 createdAt; // The timestamp when the attestation was created
-        uint48 expirationTime; // The timestamp when the attestation will expire
-        uint48 revocationTime; // The timestamp when the attestation was revoked
-        address attester; // The address of the attester
-        uint256 moduleType; // The type of the module
-        bytes attestationData; // Custom data of the attestation
-    }
-
     struct AttesterConfig {
         address[] attesters; // List of trusted attesters
         uint256 threshold; // Minimum number of attesters required to pass the check
@@ -30,18 +21,6 @@ contract ERC7484Registry is IERC7484Registry {
     mapping(address module => mapping(address attester => AttestationRecord)) private _attestations;
 
     mapping(address account => AttesterConfig) private _attesterConfigs;
-
-    // ============================================================================
-    // ERRORS
-    // ============================================================================
-
-    error AttestationNotFound();
-    error AttestationRevoked();
-    error AttestationExpired();
-    error ThresholdNotMet();
-    error InvalidAttesters(); // Not sorted or has duplicates
-    error InvalidModule();
-    error ModuleTypeMismatch();
 
     // ============================================================================
     // EXTERNAL FUNCTIONS (trust related)
@@ -62,6 +41,8 @@ contract ERC7484Registry is IERC7484Registry {
             moduleType: moduleType,
             attestationData: attestationData
         });
+
+        emit ModuleAttested(module, msg.sender, moduleType, expirationTime);
     }
 
     function revoke(address module) external {
@@ -69,6 +50,8 @@ contract ERC7484Registry is IERC7484Registry {
         if (attestation.createdAt == 0) revert AttestationNotFound();
 
         attestation.revocationTime = uint48(block.timestamp);
+
+        emit ModuleRevoked(module, msg.sender, uint48(block.timestamp));
     }
 
     /// @notice Store which attesters msg.sender trusts
@@ -77,6 +60,8 @@ contract ERC7484Registry is IERC7484Registry {
         if (threshold > attesters.length || threshold == 0) revert ThresholdNotMet();
 
         _attesterConfigs[msg.sender] = AttesterConfig({attesters: attesters, threshold: threshold});
+
+        emit AttesterTrustConfigured(msg.sender, threshold, attesters);
     }
 
     // ============================================================================
@@ -132,6 +117,47 @@ contract ERC7484Registry is IERC7484Registry {
         if (threshold == 0 || threshold > attesters.length) revert ThresholdNotMet();
         if (!_isSortedAndUnique(attesters)) revert InvalidAttesters();
         _checkWithAttestersAndType(module, moduleType, attesters, threshold);
+    }
+
+    // ============================================================================
+    // EXTERNAL FUNCTIONS (getters)
+    // ============================================================================
+
+    /// @notice Returns the full attestation record for a module by a specific attester.
+    /// @param module The module address.
+    /// @param attester The attester address.
+    /// @return The attestation record. All fields are zero if no attestation exists.
+    function getAttestation(address module, address attester) external view returns (AttestationRecord memory) {
+        return _attestations[module][attester];
+    }
+
+    /// @notice Returns the trusted attester configuration for an account.
+    /// @param account The account address.
+    /// @return attesters The ordered list of trusted attester addresses.
+    /// @return threshold The minimum number of valid attestations required.
+    function getAttesterConfig(address account) external view returns (address[] memory attesters, uint256 threshold) {
+        AttesterConfig memory config = _attesterConfigs[account];
+        return (config.attesters, config.threshold);
+    }
+
+    /// @notice Returns whether a module passes attestation checks without reverting.
+    /// @param module The module address to check.
+    /// @param attesters The ordered list of attester addresses to check against.
+    /// @param threshold The minimum number of valid attestations required.
+    /// @return True if the module meets the attestation threshold, false otherwise.
+    function isAttested(address module, address[] calldata attesters, uint256 threshold) external view returns (bool) {
+        if (attesters.length == 0 || threshold == 0 || threshold > attesters.length) return false;
+        if (!_isSortedAndUnique(attesters)) return false;
+
+        uint256 validCount = 0;
+        for (uint256 i = 0; i < attesters.length; i++) {
+            AttestationRecord memory attestation = _attestations[module][attesters[i]];
+            if (attestation.createdAt == 0) continue;
+            if (attestation.revocationTime != 0) continue;
+            if (attestation.expirationTime != 0 && attestation.expirationTime < block.timestamp) continue;
+            validCount++;
+        }
+        return validCount >= threshold;
     }
 
     // ============================================================================

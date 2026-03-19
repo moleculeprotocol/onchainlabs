@@ -5,8 +5,10 @@ import {OnChainLabTestSetup} from "test/base/OnChainLabTestSetup.sol";
 import {Vm} from "forge-std-1.12.0/src/Vm.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
+import {IOnChainLabFactory} from "src/interfaces/IOnChainLabFactory.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {LabNFT} from "src/NFT/LabNFT.sol";
+import {ILabNFT} from "src/interfaces/ILabNFT.sol";
 import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967Proxy.sol";
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 
@@ -60,6 +62,10 @@ contract MockDerivationConfig is IOclDerivationConfig {
 
     function accountOf(uint256) external view returns (address account) {
         return _account;
+    }
+
+    function setFactory(address newFactory) external {
+        factory = newFactory;
     }
 }
 
@@ -259,14 +265,14 @@ contract OclIdentityTest is OnChainLabTestSetup {
         vm.prank(user1);
         uint256 tokenId = labNft.mint(user1);
 
-        vm.expectRevert(LabNFT.InvalidFactory.selector);
+        vm.expectRevert(ILabNFT.InvalidFactory.selector);
         vm.prank(user1);
         labNft.notifyIdentityCreated(tokenId);
     }
 
     /// @notice LabNFT derivation config is set-once to prevent identity-surface drift.
     function test_RevertWhen_SetDerivationConfigTwice() public {
-        vm.expectRevert(LabNFT.DerivationConfigAlreadySet.selector);
+        vm.expectRevert(ILabNFT.DerivationConfigAlreadySet.selector);
         vm.prank(deployer);
         labNft.setDerivationConfig(address(oclDerivationConfig));
     }
@@ -278,7 +284,7 @@ contract OclIdentityTest is OnChainLabTestSetup {
         address user2 = makeAddr("user2");
 
         vm.expectRevert(
-            abi.encodeWithSelector(OnChainLabFactory.UnauthorizedCreateAccountCaller.selector, user1, user2)
+            abi.encodeWithSelector(IOnChainLabFactory.UnauthorizedCreateAccountCaller.selector, user1, user2)
         );
         vm.prank(user2);
         onChainLabFactory.createAccount(tokenId);
@@ -308,7 +314,7 @@ contract OclIdentityTest is OnChainLabTestSetup {
         assertEq(labNft.oclIdOf(tokenId), oclIdBefore, "oclId drift after factory rotation");
 
         // Old factory can no longer notify identity creation.
-        vm.expectRevert(LabNFT.InvalidFactory.selector);
+        vm.expectRevert(ILabNFT.InvalidFactory.selector);
         vm.prank(address(onChainLabFactory));
         labNft.notifyIdentityCreated(tokenId);
 
@@ -341,7 +347,7 @@ contract OclIdentityTest is OnChainLabTestSetup {
         vm.prank(user1);
         uint256 tokenId = unconfiguredLabNft.mint(user1);
 
-        vm.expectRevert(OnChainLabFactory.DerivationConfigNotSet.selector);
+        vm.expectRevert(IOnChainLabFactory.DerivationConfigNotSet.selector);
         vm.prank(user1);
         unconfiguredFactory.createAccount(tokenId);
     }
@@ -366,7 +372,7 @@ contract OclIdentityTest is OnChainLabTestSetup {
         );
         vm.stopPrank();
 
-        vm.expectRevert(OnChainLabFactory.DerivationConfigNotSet.selector);
+        vm.expectRevert(IOnChainLabFactory.DerivationConfigNotSet.selector);
         vm.prank(user1);
         unconfiguredFactory.mintAndCreateAccount(user1);
     }
@@ -400,7 +406,7 @@ contract OclIdentityTest is OnChainLabTestSetup {
 
         vm.expectRevert(
             abi.encodeWithSelector(
-                OnChainLabFactory.DerivationConfigRouterMismatch.selector, isolatedFactory.ROUTER(), address(0xCAFE)
+                IOnChainLabFactory.DerivationConfigRouterMismatch.selector, isolatedFactory.ROUTER(), address(0xCAFE)
             )
         );
         isolatedFactory.setDerivationConfig(address(badConfig));

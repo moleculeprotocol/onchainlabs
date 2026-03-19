@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.33;
 
-import {
-    OCL_CANONICAL_SALT_DOMAIN,
-    OCL_ID_VERSION_1,
-    OCL_ID_NAMESPACE_EVM
-} from "src/types/Constants.sol";
+import {OCL_CANONICAL_SALT_DOMAIN, OCL_ID_VERSION_1, OCL_ID_NAMESPACE_EVM} from "src/types/Constants.sol";
 
 /// @title OclIdLib
 /// @notice Shared derivation helpers for OCL identity and canonical account salt.

@@ -8,33 +8,12 @@ import {AccessControl} from "@openzeppelin-contracts-5.6.0/access/AccessControl.
 import {UUPSUpgradeable} from "@openzeppelin-contracts-5.6.0/proxy/utils/UUPSUpgradeable.sol";
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
+import {ILabNFT} from "src/interfaces/ILabNFT.sol";
 
 /// @title LabNFT
 /// @notice ERC-721 token used to bind OnChainLab accounts. Deployed behind an ERC1967 proxy (UUPS).
 // aderyn-fp-next-line(contract-locks-ether)
-contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable {
-    // ============================================================================
-    // EVENTS
-    // ============================================================================
-
-    event Mint(address indexed to, uint256 indexed tokenId);
-    event DerivationConfigUpdated(address indexed config);
-    event OclIdentityCreated(
-        address indexed account, bytes32 indexed oclId, uint256 indexed tokenId, bytes32 salt, uint256 canonicalChainId
-    );
-    event Withdrawn(address indexed to, uint256 amount);
-    event BaseURIUpdated(string newBaseURI);
-
-    // ============================================================================
-    // ERRORS
-    // ============================================================================
-
-    error InvalidFactory();
-    error InvalidDerivationConfig();
-    error DerivationConfigAlreadySet();
-    error InvalidAdmin(address admin);
-    error WithdrawFailed();
-
+contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNFT {
     // ============================================================================
     // CONSTANTS
     // ============================================================================
@@ -170,19 +149,19 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable {
     // ============================================================================
 
     /// @notice Returns the token collection name.
-    function name() public pure override returns (string memory) {
+    function name() public pure override(ERC721, ILabNFT) returns (string memory) {
         return "LabNFT";
     }
 
     /// @notice Returns the token collection symbol.
-    function symbol() public pure override returns (string memory) {
+    function symbol() public pure override(ERC721, ILabNFT) returns (string memory) {
         return "LAB";
     }
 
     /// @notice Returns the metadata URI for a given token.
     /// @dev Reverts if the token does not exist. Returns an empty string if _baseTokenURI is not set.
     /// @param id The tokenId to query.
-    function tokenURI(uint256 id) public view override returns (string memory) {
+    function tokenURI(uint256 id) public view override(ERC721, ILabNFT) returns (string memory) {
         if (_ownerOf(id) == address(0)) revert TokenDoesNotExist();
         string memory baseURI = _baseTokenURI;
         if (bytes(baseURI).length == 0) return "";
