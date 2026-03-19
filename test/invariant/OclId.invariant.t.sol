@@ -140,7 +140,7 @@ contract OclIdInvariantTest is OnChainLabTestBase {
             assertEq(accountFromFactory, accountFromLabNft, "account mismatch: factory vs labNft");
             assertEq(accountFromFactory, accountFromConfig, "account mismatch: factory vs config");
 
-            bytes32 expectedOclId = OclIdLib.deriveEvmOclId(accountFromFactory);
+            bytes32 expectedOclId = OclIdLib.deriveEvmOclId(accountFromFactory, tokenId);
             assertEq(onChainLabFactory.oclIdOfToken(tokenId), expectedOclId, "factory oclId mismatch");
             assertEq(labNft.oclIdOf(tokenId), expectedOclId, "labNft oclId mismatch");
             assertEq(OnChainLab(payable(accountFromFactory)).oclId(), expectedOclId, "account oclId mismatch");

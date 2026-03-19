@@ -192,8 +192,8 @@ contract OnChainLabRouterUnitTest is Test {
     /// @notice Any address with code should be accepted as beacon by the constructor.
     function testFuzz_ConstructorAcceptsAnyContract(address beacon) public {
         vm.assume(beacon != address(0));
-        // Skip precompile range (0x01–0x09) — vm.etch cannot target precompiles.
-        vm.assume(uint160(beacon) > 9);
+        // Skip precompile range (0x01–0x13) — vm.etch cannot target precompiles.
+        vm.assume(uint160(beacon) > 19);
         // Give the fuzzed address some code
         vm.etch(beacon, hex"00");
         OnChainLabRouter fuzzRouter = new OnChainLabRouter(beacon);

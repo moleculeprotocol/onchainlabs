@@ -47,15 +47,15 @@ contract CrossChainDeterminismGuardTest is Test {
     // =========================================================================
 
     bytes32 constant PINNED_ERC7484_REGISTRY = 0x6d577b81b24bb0d9cd7b509ec993b768c2bf4d370c54a0e820c23a6877604969;
-    bytes32 constant PINNED_ROOT_VALIDATOR = 0x2cbb1049f3098f1254cfa6b9de6e46f4ef73b8ca70001eda251474f64059c17f;
-    bytes32 constant PINNED_LAB_NFT = 0xbb550a208265641553677c15f61a42699186167a9981785247284ddac1be167f;
-    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0xc28baffd98457db9fcd7f6109372a750f1f8c601c82072ab0785f3e18981777e;
-    bytes32 constant PINNED_ON_CHAIN_LAB = 0xa41ed4c9ee5c500df6fa9979d25065946a0101ac1248b35a3119d3c3e1296a88;
+    bytes32 constant PINNED_ROOT_VALIDATOR = 0x51ed4ad576fd65a7c7b17edd503d988522ed3f78517d57a2cef0309882e84e23;
+    bytes32 constant PINNED_LAB_NFT = 0x984f6cd644e4bd09ebee0f1ad2cdddbf23715999d5b01c238b0fe3429f9e9a0b;
+    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0xa4cfdaeb11fb341f7aa58df405fa6e3590884ef767d42a1596b7d4076991cd1a;
+    bytes32 constant PINNED_ON_CHAIN_LAB = 0xb644473eb3e8f5ba3913a7cd4613994177a308486ecb1ff20d127c70c85b70ad;
     bytes32 constant PINNED_ON_CHAIN_LAB_BEACON = 0xaca0924a889a695129cec0e4db6bf6c4b15e98359bcceea10eb6c9fb24c77b65;
     bytes32 constant PINNED_ON_CHAIN_LAB_ROUTER = 0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1;
-    bytes32 constant PINNED_OCL_DERIVATION_CONFIG = 0xa2581bb0835ddb306d2bd9ad2dfc5a24e1fc5da89da76c097cd687137c4f0aad;
+    bytes32 constant PINNED_OCL_DERIVATION_CONFIG = 0x1dec58ca7e71b1f6ea8149e76ce45628ff643ee67e77ddf1ebdec453d000e798;
     bytes32 constant PINNED_MOLECULE_OCL_DID_REGISTRY =
-        0xad9c59d5d5a07d552bd1424068fd373f2c3318f1c8451ec3c354a59df4c66b15;
+        0x398924eadea69c41619d882ad1b69c5818f89d5a921c954b3c3f4f1aa2f04a5f;
     bytes32 constant PINNED_ODF_CO_ATTEST_VERIFIER = 0xd625769b0ba8231653bee9ea2964457b2e8ad28b9dc8021803c833a7cb05cb28;
 
     // =========================================================================

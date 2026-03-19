@@ -92,6 +92,7 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         bytes memory initData = abi.encodeCall(MoleculeOclDidRegistry.initialize, (deployer, relayer));
         ERC1967Proxy proxy = new ERC1967Proxy(address(registryImpl), initData);
         didRegistry = MoleculeOclDidRegistry(address(proxy));
+        didRegistry.setDerivationConfig(address(oclDerivationConfig));
 
         // Deploy OdfCoAttestVerifier
         odfVerifier = new OdfCoAttestVerifier(kamuAddr, moleculeAddr, deployer);

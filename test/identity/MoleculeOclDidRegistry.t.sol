@@ -13,6 +13,7 @@ import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
 import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
 import {MockUpgradedMoleculeOclDidRegistry} from "test/mock/MockUpgradedMoleculeOclDidRegistry.sol";
 import {MockDidVerifier} from "test/mock/MockDidVerifier.sol";
+import {MockOclDerivationConfig} from "test/mock/MockOclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {
     DID_REGISTRY_LINK_DID_REQUEST_TYPEHASH,
@@ -29,6 +30,7 @@ contract MoleculeOclDidRegistryTest is Test {
     MoleculeOclDidRegistry internal implementation;
     MoleculeOclDidRegistry internal registry;
     MockDidVerifier internal mockVerifier;
+    MockOclDerivationConfig internal mockDerivationConfig;
 
     function setUp() public {
         admin = makeAddr("admin");
@@ -41,9 +43,11 @@ contract MoleculeOclDidRegistryTest is Test {
         registry = MoleculeOclDidRegistry(address(proxy));
 
         mockVerifier = new MockDidVerifier();
+        mockDerivationConfig = new MockOclDerivationConfig();
 
-        // Register mock verifier for ODF provider subjects
+        // Register mock verifier and canonical derivation source.
         vm.startPrank(admin);
+        registry.setDerivationConfig(address(mockDerivationConfig));
         registry.setVerifier(
             DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(mockVerifier))
         );
@@ -90,7 +94,8 @@ contract MoleculeOclDidRegistryTest is Test {
     }
 
     function _validOclId(uint256 n) internal pure returns (bytes32) {
-        return OclIdLib.deriveEvmOclId(address(uint160(n)));
+        // forge-lint: disable-next-line(unsafe-typecast) // Helper intentionally truncates fuzz seed to address space.
+        return OclIdLib.deriveEvmOclId(address(uint160(n)), n);
     }
 
     function _hashRequest(IMoleculeOclDidRegistry.LinkDidRequest memory req) internal pure returns (bytes32) {
@@ -241,23 +246,30 @@ contract MoleculeOclDidRegistryTest is Test {
         registry.linkDid(req, _emptyProof(), _emptyAttestations());
     }
 
-    function test_RevertWhen_OclIdHasNonZeroPadding() public {
-        bytes32 dirtyPadding = bytes32(
+    function test_Link_AcceptsNonZeroTokenIdField() public {
+        bytes32 tokenizedId = bytes32(
             uint256(0x01) << 248 | uint256(0x01) << 240 | uint256(0xFF) << 232
                 | uint256(uint160(0x1111111111111111111111111111111111111111))
         );
+        mockDerivationConfig.setAccount(OclIdLib.extractTokenId(tokenizedId), OclIdLib.extractAddress(tokenizedId));
         IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
-            dirtyPadding,
-            "did:example:dirty",
+            tokenizedId,
+            "did:example:tokenized",
             DID_REGISTRY_PROVIDER_ODF,
             DID_REGISTRY_SUBJECT_ACCOUNT,
             bytes32(uint256(8002)),
             1 days
         );
 
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, dirtyPadding));
         vm.prank(relayer);
         registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        bytes32 didHash = keccak256(bytes("did:example:tokenized"));
+        assertEq(
+            registry.activeDidHash(tokenizedId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            didHash,
+            "tokenized oclId should be accepted"
+        );
     }
 
     function test_RevertWhen_OclIdHasZeroVersion() public {
@@ -292,6 +304,59 @@ contract MoleculeOclDidRegistryTest is Test {
         vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidOclId.selector, zeroNamespace));
         vm.prank(relayer);
         registry.linkDid(req, _emptyProof(), _emptyAttestations());
+    }
+
+    function test_RevertWhen_OclIdTokenAccountBindingMismatch() public {
+        uint80 tokenId = 42;
+        bytes32 mismatchedOclId = OclIdLib.deriveEvmOclId(makeAddr("wrong-account"), tokenId);
+        address canonicalAccount = makeAddr("canonical-account");
+        mockDerivationConfig.setAccount(tokenId, canonicalAccount);
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            mismatchedOclId,
+            "did:example:semantic-mismatch",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8101)),
+            1 days
+        );
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                MoleculeOclDidRegistry.OclIdTokenAccountBindingMismatch.selector,
+                mismatchedOclId,
+                uint256(tokenId),
+                OclIdLib.extractAddress(mismatchedOclId),
+                canonicalAccount
+            )
+        );
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+    }
+
+    function test_Link_AcceptsSemanticallyValidTokenizedOclId() public {
+        uint80 tokenId = 777;
+        address canonicalAccount = makeAddr("canonical-account");
+        mockDerivationConfig.setAccount(tokenId, canonicalAccount);
+        bytes32 validId = OclIdLib.deriveEvmOclId(canonicalAccount, tokenId);
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
+            validId,
+            "did:example:semantic-valid",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_ACCOUNT,
+            bytes32(uint256(8102)),
+            1 days
+        );
+
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        bytes32 didHash = keccak256(bytes("did:example:semantic-valid"));
+        assertEq(
+            registry.activeDidHash(validId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            didHash,
+            "semantically valid tokenized oclId should be accepted"
+        );
     }
 
     function test_Link_AcceptsUnknownNonZeroVersion() public {
@@ -343,7 +408,7 @@ contract MoleculeOclDidRegistryTest is Test {
     }
 
     function test_Link_AcceptsValidPackedEvmOclId() public {
-        bytes32 validId = OclIdLib.deriveEvmOclId(address(uint160(42)));
+        bytes32 validId = OclIdLib.deriveEvmOclId(address(uint160(42)), 42);
         IMoleculeOclDidRegistry.LinkDidRequest memory req =
             _buildAccountRequest(validId, "did:example:evm", bytes32(uint256(8005)), 1 days);
 
@@ -448,6 +513,22 @@ contract MoleculeOclDidRegistryTest is Test {
         vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidRelayer.selector, address(0)));
         vm.prank(admin);
         registry.setRelayer(relayer, address(0));
+    }
+
+    function test_RevertWhen_SetDerivationConfigTwice() public {
+        vm.expectRevert(MoleculeOclDidRegistry.DerivationConfigAlreadySet.selector);
+        vm.prank(admin);
+        registry.setDerivationConfig(address(mockDerivationConfig));
+    }
+
+    function test_RevertWhen_NonAdminSetsDerivationConfig() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IAccessControl.AccessControlUnauthorizedAccount.selector, randomUser, registry.DEFAULT_ADMIN_ROLE()
+            )
+        );
+        vm.prank(randomUser);
+        registry.setDerivationConfig(address(mockDerivationConfig));
     }
 
     // ============================================================================

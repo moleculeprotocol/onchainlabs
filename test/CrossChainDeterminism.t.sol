@@ -119,7 +119,7 @@ contract CrossChainDeterminismTest is Test {
         Create2DeployLib.DeployResult memory result1 = Create2DeployLib.deployAll(defaultParams);
         _wireStack(result1);
         address tba1 = OnChainLabFactory(result1.factory).accountOfToken(0);
-        bytes32 oclId1 = OclIdLib.deriveEvmOclId(tba1);
+        bytes32 oclId1 = OclIdLib.deriveEvmOclId(tba1, 0);
 
         // --- Revert and deploy on chain 42161 ---
         vm.revertToState(snapshot1);
@@ -128,7 +128,7 @@ contract CrossChainDeterminismTest is Test {
         Create2DeployLib.DeployResult memory result2 = Create2DeployLib.deployAll(defaultParams);
         _wireStack(result2);
         address tba2 = OnChainLabFactory(result2.factory).accountOfToken(0);
-        bytes32 oclId2 = OclIdLib.deriveEvmOclId(tba2);
+        bytes32 oclId2 = OclIdLib.deriveEvmOclId(tba2, 0);
 
         assertEq(oclId1, oclId2, "OclId must be identical across chains");
     }

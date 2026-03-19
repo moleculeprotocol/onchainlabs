@@ -9,6 +9,7 @@ import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
 import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.sol";
 import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
 import {MockDidVerifier} from "test/mock/MockDidVerifier.sol";
+import {MockOclDerivationConfig} from "test/mock/MockOclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {
     DID_REGISTRY_PROVIDER_ODF,
@@ -25,6 +26,7 @@ contract MoleculeOclDidRegistryHandler is Test {
 
     MoleculeOclDidRegistry public registry;
     address public relayer;
+    MockOclDerivationConfig public derivationConfig;
 
     TupleKey[] internal tupleKeys;
     mapping(bytes32 keyHash => bool seen) internal seenTuple;
@@ -34,17 +36,19 @@ contract MoleculeOclDidRegistryHandler is Test {
 
     uint256 internal nextRequestIdSeed;
 
-    constructor(MoleculeOclDidRegistry _registry, address _relayer) {
+    constructor(MoleculeOclDidRegistry _registry, address _relayer, MockOclDerivationConfig _derivationConfig) {
         registry = _registry;
         relayer = _relayer;
+        derivationConfig = _derivationConfig;
     }
 
-    function link(address oclIdSeed, bytes32 didSeed, uint32 ttl) external {
-        if (oclIdSeed == address(0)) return;
-        bytes32 oclId = OclIdLib.deriveEvmOclId(oclIdSeed);
+    function link(address accountSeed, uint80 tokenIdSeed, bytes32 didSeed, uint32 ttl) external {
+        if (accountSeed == address(0)) return;
+        derivationConfig.setAccount(tokenIdSeed, accountSeed);
+        bytes32 oclId = OclIdLib.deriveEvmOclId(accountSeed, tokenIdSeed);
 
         nextRequestIdSeed++;
-        bytes32 requestId = keccak256(abi.encodePacked(nextRequestIdSeed, didSeed, oclIdSeed));
+        bytes32 requestId = keccak256(abi.encodePacked(nextRequestIdSeed, didSeed, accountSeed, tokenIdSeed));
         if (seenRequestId[requestId]) return;
 
         string memory did = string(abi.encodePacked("did:odf:ed25519:", didSeed));
@@ -99,6 +103,7 @@ contract MoleculeOclDidRegistryHandler is Test {
 contract MoleculeOclDidRegistryInvariantTest is StdInvariant, Test {
     MoleculeOclDidRegistry public registry;
     MoleculeOclDidRegistryHandler public handler;
+    MockOclDerivationConfig public mockDerivationConfig;
 
     address internal admin;
     address internal relayer;
@@ -113,7 +118,9 @@ contract MoleculeOclDidRegistryInvariantTest is StdInvariant, Test {
         registry = MoleculeOclDidRegistry(address(proxy));
 
         MockDidVerifier mockVerifier = new MockDidVerifier();
+        mockDerivationConfig = new MockOclDerivationConfig();
         vm.startPrank(admin);
+        registry.setDerivationConfig(address(mockDerivationConfig));
         registry.setVerifier(
             DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(mockVerifier))
         );
@@ -122,7 +129,7 @@ contract MoleculeOclDidRegistryInvariantTest is StdInvariant, Test {
         );
         vm.stopPrank();
 
-        handler = new MoleculeOclDidRegistryHandler(registry, relayer);
+        handler = new MoleculeOclDidRegistryHandler(registry, relayer, mockDerivationConfig);
         targetContract(address(handler));
     }
 

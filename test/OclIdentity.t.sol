@@ -12,8 +12,8 @@ import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 
 /// @notice Thin wrapper exposing internal OclIdLib functions for revert testing.
 contract OclIdLibHarness {
-    function deriveEvmOclId(address tba) external pure returns (bytes32) {
-        return OclIdLib.deriveEvmOclId(tba);
+    function deriveEvmOclId(address tba, uint256 tokenId) external pure returns (bytes32) {
+        return OclIdLib.deriveEvmOclId(tba, tokenId);
     }
 }
 
@@ -74,14 +74,14 @@ contract OclIdentityTest is OnChainLabTestBase {
     /// @dev Guards against accidental preimage/encoding drift in the derivation library.
     function test_DeriveOclIdFromTba_MatchesSpecVector() public pure {
         // Use the address fixture defined in the spec for cross-language reproducibility.
-        bytes32 actual = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
-        bytes32 expected = 0x0101000000000000000000001111111111111111111111111111111111111111;
+        bytes32 actual = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111, 42);
+        bytes32 expected = 0x01010000000000000000002A1111111111111111111111111111111111111111;
         assertEq(actual, expected, "spec vector mismatch");
     }
 
     /// @notice A freshly derived EVM oclId must pass structural validation.
     function test_DeriveEvmOclId_IsStructurallyValid() public pure {
-        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
+        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111, 1);
         assertTrue(OclIdLib.isStructurallyValid(id), "derived id must be structurally valid");
     }
 
@@ -104,32 +104,38 @@ contract OclIdentityTest is OnChainLabTestBase {
         assertFalse(OclIdLib.isStructurallyValid(bad), "zero namespace must be invalid");
     }
 
-    /// @notice Non-zero padding bytes (bytes 2-11) must be rejected.
-    function test_IsStructurallyValid_RejectsNonZeroPadding() public pure {
-        // version=0x01, namespace=0x01, non-zero byte in padding region, valid address
-        bytes32 bad = bytes32(
+    /// @notice Non-zero tokenId field (bytes 2-11) must be structurally valid.
+    function test_IsStructurallyValid_AcceptsNonZeroTokenIdField() public pure {
+        bytes32 withTokenId = bytes32(
             uint256(0x01) << 248 | uint256(0x01) << 240 | uint256(0xFF) << 232
                 | uint256(uint160(0x1111111111111111111111111111111111111111))
         );
-        assertFalse(OclIdLib.isStructurallyValid(bad), "non-zero padding must be invalid");
+        assertTrue(OclIdLib.isStructurallyValid(withTokenId), "non-zero token field must be valid");
     }
 
     /// @notice extractAddress must recover the original TBA used during derivation.
     function test_ExtractAddress_RecoversOriginalTba() public pure {
         address tba = 0x1111111111111111111111111111111111111111;
-        bytes32 id = OclIdLib.deriveEvmOclId(tba);
+        bytes32 id = OclIdLib.deriveEvmOclId(tba, 7);
         assertEq(OclIdLib.extractAddress(id), tba, "extracted address must match original");
+    }
+
+    /// @notice extractTokenId must recover the original tokenId used during derivation.
+    function test_ExtractTokenId_RecoversOriginalTokenId() public pure {
+        uint256 tokenId = 987654321;
+        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111, tokenId);
+        assertEq(uint256(OclIdLib.extractTokenId(id)), tokenId, "extracted tokenId must match original");
     }
 
     /// @notice version accessor must return 1 for a derived EVM oclId.
     function test_Version_ReturnsOne() public pure {
-        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
+        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111, 1);
         assertEq(OclIdLib.version(id), 1, "version must be 1");
     }
 
     /// @notice namespace accessor must return the EVM namespace byte (0x01).
     function test_Namespace_ReturnsEvmByte() public pure {
-        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111);
+        bytes32 id = OclIdLib.deriveEvmOclId(0x1111111111111111111111111111111111111111, 1);
         assertEq(OclIdLib.namespace(id), 0x01, "namespace must be 0x01 (EVM)");
     }
 
@@ -141,7 +147,7 @@ contract OclIdentityTest is OnChainLabTestBase {
         (address account, uint256 tokenId) = onChainLabFactory.mintAndCreateAccount(user1);
 
         // oclId must be derived from the canonical account primitive (account address).
-        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account);
+        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account, tokenId);
         assertEq(OnChainLab(payable(account)).oclId(), expectedOclId, "account oclId mismatch");
         assertEq(onChainLabFactory.accountOfToken(tokenId), account, "factory account lookup mismatch");
         assertEq(onChainLabFactory.oclIdOfToken(tokenId), expectedOclId, "factory oclId lookup mismatch");
@@ -165,7 +171,7 @@ contract OclIdentityTest is OnChainLabTestBase {
         uint256 tokenId = labNft.mint(user1);
 
         address account = onChainLabFactory.accountOfToken(tokenId);
-        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account);
+        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account, tokenId);
         assertEq(labNft.oclIdOf(tokenId), expectedOclId, "lab nft oclId derivation mismatch");
     }
 
@@ -197,7 +203,7 @@ contract OclIdentityTest is OnChainLabTestBase {
         (address account, uint256 tokenId) = onChainLabFactory.mintAndCreateAccount(user1);
 
         bytes32 expectedSig = keccak256("OclIdentityCreated(address,bytes32,uint256,bytes32,uint256)");
-        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account);
+        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account, tokenId);
         bytes32 expectedSalt = OclIdLib.deriveCanonicalSalt(address(labNft), tokenId);
         uint256 expectedCanonicalChainId = oclDerivationConfig.CANONICAL_CHAIN_ID();
 
@@ -408,13 +414,13 @@ contract OclIdentityTest is OnChainLabTestBase {
         assertEq(saltA, saltB, "canonical salt must be deterministic");
     }
 
-    /// @notice Fuzz-checks that OCL ID derivation depends only on account address bytes.
+    /// @notice Fuzz-checks that OCL ID derivation is deterministic for (address, tokenId).
     /// @dev Excludes zero address to keep fixtures realistic for deployed account primitives.
-    function testFuzz_OclIdDependsOnlyOnAccountAddress(address tba) public pure {
+    function testFuzz_OclIdDeterministicForAddressAndTokenId(address tba, uint80 tokenId) public pure {
         vm.assume(tba != address(0));
-        bytes32 oclIdA = OclIdLib.deriveEvmOclId(tba);
-        bytes32 oclIdB = OclIdLib.deriveEvmOclId(tba);
-        assertEq(oclIdA, oclIdB, "oclId must be deterministic for address");
+        bytes32 oclIdA = OclIdLib.deriveEvmOclId(tba, tokenId);
+        bytes32 oclIdB = OclIdLib.deriveEvmOclId(tba, tokenId);
+        assertEq(oclIdA, oclIdB, "oclId must be deterministic for address and tokenId");
     }
 
     /// @notice Fuzz-checks that LabNFT account view matches config-derived account for any tokenId.
@@ -424,31 +430,30 @@ contract OclIdentityTest is OnChainLabTestBase {
 
     /// @notice Fuzz-checks that LabNFT oclId view matches spec derivation over accountOf(tokenId).
     function testFuzz_OclIdOf_EqualsPackedDerivedAddress(uint256 tokenId) public view {
+        vm.assume(tokenId <= type(uint80).max);
         address account = oclDerivationConfig.accountOf(tokenId);
-        assertEq(labNft.oclIdOf(tokenId), OclIdLib.deriveEvmOclId(account), "oclIdOf derivation mismatch");
+        assertEq(labNft.oclIdOf(tokenId), OclIdLib.deriveEvmOclId(account, tokenId), "oclIdOf derivation mismatch");
     }
 
     /// @notice Fuzz-checks that any derived EVM oclId is always structurally valid.
-    function testFuzz_DeriveEvmOclId_AlwaysStructurallyValid(address tba) public pure {
+    function testFuzz_DeriveEvmOclId_AlwaysStructurallyValid(address tba, uint80 tokenId) public pure {
         vm.assume(tba != address(0));
-        assertTrue(OclIdLib.isStructurallyValid(OclIdLib.deriveEvmOclId(tba)), "derived id must always be valid");
+        assertTrue(
+            OclIdLib.isStructurallyValid(OclIdLib.deriveEvmOclId(tba, tokenId)), "derived id must always be valid"
+        );
     }
 
     /// @notice Fuzz-checks that extractAddress round-trips through deriveEvmOclId.
-    function testFuzz_ExtractAddress_RoundTrips(address tba) public pure {
+    function testFuzz_ExtractAddress_RoundTrips(address tba, uint80 tokenId) public pure {
         vm.assume(tba != address(0));
-        assertEq(OclIdLib.extractAddress(OclIdLib.deriveEvmOclId(tba)), tba, "extract must round-trip");
+        assertEq(OclIdLib.extractAddress(OclIdLib.deriveEvmOclId(tba, tokenId)), tba, "extract must round-trip");
     }
 
-    /// @notice Fuzz-checks that padding bytes are always zero in derived EVM oclIds.
-    function testFuzz_DeriveEvmOclId_PaddingAlwaysZero(address tba) public pure {
+    /// @notice Fuzz-checks that tokenId bytes round-trip from derived EVM oclIds.
+    function testFuzz_DeriveEvmOclId_TokenIdFieldRoundTrip(address tba, uint80 tokenId) public pure {
         vm.assume(tba != address(0));
-        bytes32 id = OclIdLib.deriveEvmOclId(tba);
-        // Bytes 2-11 (the 10-byte padding region) must all be zero.
-        // Mask: clear version (byte 0), namespace (byte 1), and address (bytes 12-31).
-        // Padding region = id & 0x0000FFFFFFFFFFFFFFFFFFFF0000000000000000000000000000000000000000
-        bytes32 paddingMask = bytes32(uint256(0xFFFFFFFFFFFFFFFFFFFF) << 160);
-        assertEq(id & paddingMask, bytes32(0), "padding must be zero");
+        bytes32 id = OclIdLib.deriveEvmOclId(tba, tokenId);
+        assertEq(uint256(OclIdLib.extractTokenId(id)), tokenId, "tokenId must round-trip");
     }
 
     // ============================================================================
@@ -459,7 +464,15 @@ contract OclIdentityTest is OnChainLabTestBase {
     function test_RevertWhen_DeriveEvmOclId_ZeroAddress() public {
         OclIdLibHarness harness = new OclIdLibHarness();
         vm.expectRevert(OclIdLib.ZeroAddressOclId.selector);
-        harness.deriveEvmOclId(address(0));
+        harness.deriveEvmOclId(address(0), 0);
+    }
+
+    /// @notice deriveEvmOclId must revert when tokenId exceeds uint80.
+    function test_RevertWhen_DeriveEvmOclId_TokenIdTooLarge() public {
+        OclIdLibHarness harness = new OclIdLibHarness();
+        uint256 tokenId = uint256(type(uint80).max) + 1;
+        vm.expectRevert(abi.encodeWithSelector(OclIdLib.TokenIdTooLarge.selector, tokenId));
+        harness.deriveEvmOclId(address(1), tokenId);
     }
 
     // ============================================================================
