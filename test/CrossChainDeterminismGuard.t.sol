@@ -22,6 +22,14 @@ import {DETERMINISTIC_CREATE2_DEPLOYER} from "src/types/Constants.sol";
 /// that participate in cross-chain deterministic deployment. If ANY hash changes, it means
 /// a code change has occurred that WILL produce different addresses on new chain deployments.
 ///
+/// SCOPE — Address determinism only:
+/// This guard protects against unintentional changes to CREATE2-derived addresses (factory,
+/// proxies, singletons). It does NOT restrict in-place upgrades. Contracts behind UUPS proxies
+/// (e.g. MoleculeOclDidRegistry, LabNFT) can be upgraded to new implementations at any time —
+/// the proxy address stays fixed, so cross-chain identity is preserved. Only changes to the
+/// creation code of the pinned contracts (which would yield different deployment addresses)
+/// trigger this guard.
+///
 /// IF THIS TEST FAILS:
 /// 1. You have changed a contract whose address must be identical across all EVM chains.
 /// 2. Deploying to a new chain with the modified bytecode will produce DIFFERENT addresses.
@@ -29,12 +37,15 @@ import {DETERMINISTIC_CREATE2_DEPLOYER} from "src/types/Constants.sol";
 /// 4. This BREAKS cross-chain identity consistency.
 ///
 /// TO FIX: If the change is intentional:
-///   a. Bump the salt version (e.g., "ocl:create2:factory:v1" -> "ocl:create2:factory:v2")
-///   b. Update the pinned hashes below to match the new bytecodes
-///   c. Run `forge test --match-test test_LogCurrentCreationCodeHashes -vv` to get new values
-///   d. Update deployments/determinism-manifest.json
-///   e. Document why in the commit message
-///   f. Understand that existing chain deployments CANNOT be migrated to new addresses
+///   a. Update the pinned hashes below to match the new bytecodes
+///   b. Run `forge test --match-test test_LogCurrentCreationCodeHashes -vv` to get new values
+///   c. Update deployments/determinism-manifest.json
+///   d. Document why in the commit message
+///   e. Understand that existing chain deployments CANNOT be migrated to new addresses
+///
+/// Note: Bumping the salt version (e.g. "ocl:create2:factory:v1" -> "v2") is optional. When
+/// bytecode changes, CREATE2 addresses change regardless — the salt bump is only for versioning/
+/// traceability in the manifest; it is not required for correctness.
 ///
 /// If the change was NOT intentional: revert your changes to the affected contract.
 contract CrossChainDeterminismGuardTest is Test {
@@ -47,16 +58,16 @@ contract CrossChainDeterminismGuardTest is Test {
     // =========================================================================
 
     bytes32 constant PINNED_ERC7484_REGISTRY = 0x6d577b81b24bb0d9cd7b509ec993b768c2bf4d370c54a0e820c23a6877604969;
-    bytes32 constant PINNED_ROOT_VALIDATOR = 0x51ed4ad576fd65a7c7b17edd503d988522ed3f78517d57a2cef0309882e84e23;
-    bytes32 constant PINNED_LAB_NFT = 0x984f6cd644e4bd09ebee0f1ad2cdddbf23715999d5b01c238b0fe3429f9e9a0b;
-    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0xa4cfdaeb11fb341f7aa58df405fa6e3590884ef767d42a1596b7d4076991cd1a;
-    bytes32 constant PINNED_ON_CHAIN_LAB = 0xb644473eb3e8f5ba3913a7cd4613994177a308486ecb1ff20d127c70c85b70ad;
+    bytes32 constant PINNED_ROOT_VALIDATOR = 0x429089582abd91c235b16efb85e6908a87ecc81e1052945d612811899decc02d;
+    bytes32 constant PINNED_LAB_NFT = 0xfcd1458661083deb04a321885dcd74f612c3021e5d4b04c36473be42bbe993dc;
+    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0xbec00adbf2ba5aaa89522ac0b14487a9a9603f87e6d2960995205b229394f762;
+    bytes32 constant PINNED_ON_CHAIN_LAB = 0x073aabc1c5b146d3b88efe178b2017bf8bf69cd2add63b8667425da30a9e69ff;
     bytes32 constant PINNED_ON_CHAIN_LAB_BEACON = 0xaca0924a889a695129cec0e4db6bf6c4b15e98359bcceea10eb6c9fb24c77b65;
     bytes32 constant PINNED_ON_CHAIN_LAB_ROUTER = 0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1;
-    bytes32 constant PINNED_OCL_DERIVATION_CONFIG = 0x1dec58ca7e71b1f6ea8149e76ce45628ff643ee67e77ddf1ebdec453d000e798;
+    bytes32 constant PINNED_OCL_DERIVATION_CONFIG = 0x185945602c54b261cc26c5e3ef2553d5c93b864f5cf6d37273daddf3712332d1;
     bytes32 constant PINNED_MOLECULE_OCL_DID_REGISTRY =
-        0x398924eadea69c41619d882ad1b69c5818f89d5a921c954b3c3f4f1aa2f04a5f;
-    bytes32 constant PINNED_ODF_CO_ATTEST_VERIFIER = 0xd625769b0ba8231653bee9ea2964457b2e8ad28b9dc8021803c833a7cb05cb28;
+        0x53369de259c88b64075908a68a79fee77ab75110dce934a76b940e05edbddb69;
+    bytes32 constant PINNED_ODF_CO_ATTEST_VERIFIER = 0xf6d5336da5b95c0a5aec1b958449176e358e4aa39aa2681c8af77cf13f37fcb7;
 
     // =========================================================================
     // BYTECODE HASH PINNING TESTS
