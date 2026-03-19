@@ -37,7 +37,7 @@ import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
 ///         the shared test_* functions that validate the core account stack.
 ///         If you only need the deployed stack fixture without inherited tests, extend
 ///         OnChainLabTestSetup directly instead.
-contract OnChainLabTestBase is OnChainLabTestSetup {
+abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     function test_ImplementationRootValidatorIsSetToSentinelValue() public {
         assertEq(
             ValidationId.unwrap(onChainLabImplementation.rootValidator()), bytes21(abi.encodePacked(hex"deadbeef"))
@@ -126,18 +126,6 @@ contract OnChainLabTestBase is OnChainLabTestSetup {
 
         address onChainLabOwner = OnChainLab(payable(accountProxy)).owner();
         assertEq(onChainLabOwner, user1, "OnChainLab owner should be user1");
-
-        vm.stopPrank();
-    }
-
-    function initializeRootValidator() public {
-        vm.startPrank(user1);
-        // Mint the LabNFT
-        labNft.mint(user1);
-
-        bytes32 salt = bytes32(0);
-        // Create and initialize the TBA/4337 account
-        accountProxy = _createAndInitializeAccount(salt, 0, true);
 
         vm.stopPrank();
     }

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.33;
 
 import {Vm} from "forge-std-1.12.0/src/Vm.sol";
-import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
+import {OnChainLabTestSetup} from "test/base/OnChainLabTestSetup.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 
 contract InvalidateNonceHandler {
@@ -32,7 +32,7 @@ contract InvalidateNonceHandler {
     }
 }
 
-contract InvalidateNonceInvariantTest is OnChainLabTestBase {
+contract InvalidateNonceInvariantTest is OnChainLabTestSetup {
     InvalidateNonceHandler internal handler;
 
     function setUp() public override {

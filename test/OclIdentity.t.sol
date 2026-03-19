@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.33;
 
-import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
+import {OnChainLabTestSetup} from "test/base/OnChainLabTestSetup.sol";
 import {Vm} from "forge-std-1.12.0/src/Vm.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
@@ -63,7 +63,7 @@ contract MockDerivationConfig is IOclDerivationConfig {
     }
 }
 
-contract OclIdentityTest is OnChainLabTestBase {
+contract OclIdentityTest is OnChainLabTestSetup {
     /// @notice Mirror of the factory event to assert canonical identity emissions.
     /// @dev Declared locally so `expectEmit` can match fields without importing the factory type.
     event OclIdentityCreated(

@@ -13,7 +13,7 @@ import {ERC721} from "solady-0.1.26/src/tokens/ERC721.sol";
 import {LabNFT} from "src/NFT/LabNFT.sol";
 import {MockLabNFTV2} from "test/mock/MockLabNFTV2.sol";
 
-import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
+import {OnChainLabTestSetup} from "test/base/OnChainLabTestSetup.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 
 // ============================================================================
@@ -620,10 +620,10 @@ contract LabNFTTest is Test {
 }
 
 // ============================================================================
-// INTEGRATION TESTS (full stack via OnChainLabTestBase)
+// INTEGRATION TESTS (full stack)
 // ============================================================================
 
-contract LabNFTIntegrationTest is OnChainLabTestBase {
+contract LabNFTIntegrationTest is OnChainLabTestSetup {
     event OclIdentityCreated(
         address indexed account, bytes32 indexed oclId, uint256 indexed tokenId, bytes32 salt, uint256 canonicalChainId
     );

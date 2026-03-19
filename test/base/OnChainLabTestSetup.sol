@@ -313,4 +313,18 @@ abstract contract OnChainLabTestSetup is Test {
 
         assertTrue(found, "Expected module lifecycle event not found");
     }
+
+    /// @notice Helper to mint a LabNFT, create and initialize a TBA account for user1.
+    /// @dev Sets `accountProxy` to the created account address.
+    function initializeRootValidator() public {
+        vm.startPrank(user1);
+        // Mint the LabNFT
+        labNft.mint(user1);
+
+        bytes32 salt = bytes32(0);
+        // Create and initialize the TBA/4337 account
+        accountProxy = _createAndInitializeAccount(salt, 0, true);
+
+        vm.stopPrank();
+    }
 }

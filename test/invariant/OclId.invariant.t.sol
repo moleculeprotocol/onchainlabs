@@ -2,7 +2,7 @@
 pragma solidity ^0.8.33;
 
 import {Vm} from "forge-std-1.12.0/src/Vm.sol";
-import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
+import {OnChainLabTestSetup} from "test/base/OnChainLabTestSetup.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
 import {LabNFT} from "src/NFT/LabNFT.sol";
@@ -113,7 +113,7 @@ contract OclIdHandler {
     }
 }
 
-contract OclIdInvariantTest is OnChainLabTestBase {
+contract OclIdInvariantTest is OnChainLabTestSetup {
     OclIdHandler internal handler;
     address internal user2;
     address internal user3;
