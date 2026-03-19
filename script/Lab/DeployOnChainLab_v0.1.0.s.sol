@@ -351,13 +351,26 @@ contract Deploy is Script, Config {
         uint256 key = _resolveRoleKey("DID_REGISTRY_ADMIN_PRIVATE_KEY", fallbackKey);
         _assertSignerMatchesRole(key, params.didRegistryAdmin, "didRegistryAdmin");
 
+        address currentDerivationConfig = address(didRegistry.derivationConfig());
         address currentAccountVerifier =
             address(didRegistry.verifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT));
         address currentDataRoomVerifier =
             address(didRegistry.verifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM));
 
-        if (currentAccountVerifier != result.odfVerifier || currentDataRoomVerifier != result.odfVerifier) {
+        // Fail fast on non-zero drift to avoid broadcasting partial verifier writes.
+        require(
+            currentDerivationConfig == address(0) || currentDerivationConfig == result.oclDerivationConfig,
+            "DID registry derivationConfig drift; manual migration required"
+        );
+
+        if (
+            currentDerivationConfig != result.oclDerivationConfig || currentAccountVerifier != result.odfVerifier
+                || currentDataRoomVerifier != result.odfVerifier
+        ) {
             vm.startBroadcast(key);
+            if (currentDerivationConfig == address(0)) {
+                didRegistry.setDerivationConfig(result.oclDerivationConfig);
+            }
             if (currentAccountVerifier != result.odfVerifier) {
                 didRegistry.setVerifier(
                     DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(result.odfVerifier)
@@ -371,6 +384,10 @@ contract Deploy is Script, Config {
             vm.stopBroadcast();
         }
 
+        require(
+            address(didRegistry.derivationConfig()) == result.oclDerivationConfig,
+            "DID registry derivationConfig mismatch after wiring"
+        );
         require(
             address(didRegistry.verifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT))
                 == result.odfVerifier,
@@ -418,63 +435,94 @@ contract Deploy is Script, Config {
         }
 
         if (stage == Stage.All || stage == Stage.WireDerivationConfig) {
-            OclDerivationConfig config = OclDerivationConfig(expected.oclDerivationConfig);
-            address currentFactory = config.factory();
-            if (currentFactory == address(0)) {
+            if (expected.oclDerivationConfig.code.length == 0) {
+                console2.log("wire_derivation_config: target not deployed yet; post-deploy tx:");
                 _printTx(
-                    "wire_derivation_config",
+                    "wire_derivation_config_post_deploy",
                     params.derivationConfigOwner,
                     expected.oclDerivationConfig,
                     abi.encodeCall(OclDerivationConfig.setFactory, (expected.factory))
                 );
             } else {
-                require(currentFactory == expected.factory, "OclDerivationConfig.factory mismatch");
-                console2.log("wire_derivation_config: already configured");
+                OclDerivationConfig config = OclDerivationConfig(expected.oclDerivationConfig);
+                address currentFactory = config.factory();
+                if (currentFactory == address(0)) {
+                    _printTx(
+                        "wire_derivation_config",
+                        params.derivationConfigOwner,
+                        expected.oclDerivationConfig,
+                        abi.encodeCall(OclDerivationConfig.setFactory, (expected.factory))
+                    );
+                } else {
+                    require(currentFactory == expected.factory, "OclDerivationConfig.factory mismatch");
+                    console2.log("wire_derivation_config: already configured");
+                }
             }
         }
 
         if (stage == Stage.All || stage == Stage.WireLabNft) {
-            LabNFT labNft = LabNFT(expected.labNftProxy);
-            address currentLabNftConfig = address(labNft.derivationConfig());
-            if (currentLabNftConfig == address(0)) {
+            if (expected.labNftProxy.code.length == 0) {
+                console2.log("wire_lab_nft: target not deployed yet; post-deploy tx:");
                 _printTx(
-                    "wire_lab_nft",
+                    "wire_lab_nft_post_deploy",
                     params.labNftAdmin,
                     expected.labNftProxy,
                     abi.encodeCall(LabNFT.setDerivationConfig, (expected.oclDerivationConfig))
                 );
             } else {
-                require(currentLabNftConfig == expected.oclDerivationConfig, "LabNFT.derivationConfig mismatch");
-                console2.log("wire_lab_nft: already configured");
+                LabNFT labNft = LabNFT(expected.labNftProxy);
+                address currentLabNftConfig = address(labNft.derivationConfig());
+                if (currentLabNftConfig == address(0)) {
+                    _printTx(
+                        "wire_lab_nft",
+                        params.labNftAdmin,
+                        expected.labNftProxy,
+                        abi.encodeCall(LabNFT.setDerivationConfig, (expected.oclDerivationConfig))
+                    );
+                } else {
+                    require(currentLabNftConfig == expected.oclDerivationConfig, "LabNFT.derivationConfig mismatch");
+                    console2.log("wire_lab_nft: already configured");
+                }
             }
         }
 
         if (stage == Stage.All || stage == Stage.WireFactory) {
-            OnChainLabFactory factory = OnChainLabFactory(expected.factory);
-            address currentFactoryConfig = address(factory.derivationConfig());
-            if (currentFactoryConfig == address(0)) {
+            if (expected.factory.code.length == 0) {
+                console2.log("wire_factory: target not deployed yet; post-deploy tx:");
                 _printTx(
-                    "wire_factory",
+                    "wire_factory_post_deploy",
                     params.factoryConfigurator,
                     expected.factory,
                     abi.encodeCall(OnChainLabFactory.setDerivationConfig, (expected.oclDerivationConfig))
                 );
             } else {
-                require(currentFactoryConfig == expected.oclDerivationConfig, "Factory.derivationConfig mismatch");
-                console2.log("wire_factory: already configured");
+                OnChainLabFactory factory = OnChainLabFactory(expected.factory);
+                address currentFactoryConfig = address(factory.derivationConfig());
+                if (currentFactoryConfig == address(0)) {
+                    _printTx(
+                        "wire_factory",
+                        params.factoryConfigurator,
+                        expected.factory,
+                        abi.encodeCall(OnChainLabFactory.setDerivationConfig, (expected.oclDerivationConfig))
+                    );
+                } else {
+                    require(currentFactoryConfig == expected.oclDerivationConfig, "Factory.derivationConfig mismatch");
+                    console2.log("wire_factory: already configured");
+                }
             }
         }
 
         if (stage == Stage.All || stage == Stage.WireDidRegistry) {
-            MoleculeOclDidRegistry didRegistry = MoleculeOclDidRegistry(expected.didRegistryProxy);
-            address currentAccountVerifier =
-                address(didRegistry.verifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT));
-            address currentDataRoomVerifier =
-                address(didRegistry.verifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM));
-
-            if (currentAccountVerifier != expected.odfVerifier) {
+            if (expected.didRegistryProxy.code.length == 0) {
+                console2.log("wire_did_registry: target not deployed yet; post-deploy txs:");
                 _printTx(
-                    "wire_did_registry_account",
+                    "wire_did_registry_derivation_config_post_deploy",
+                    params.didRegistryAdmin,
+                    expected.didRegistryProxy,
+                    abi.encodeCall(MoleculeOclDidRegistry.setDerivationConfig, (expected.oclDerivationConfig))
+                );
+                _printTx(
+                    "wire_did_registry_account_post_deploy",
                     params.didRegistryAdmin,
                     expected.didRegistryProxy,
                     abi.encodeCall(
@@ -482,13 +530,8 @@ contract Deploy is Script, Config {
                         (DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(expected.odfVerifier))
                     )
                 );
-            } else {
-                console2.log("wire_did_registry_account: already configured");
-            }
-
-            if (currentDataRoomVerifier != expected.odfVerifier) {
                 _printTx(
-                    "wire_did_registry_data_room",
+                    "wire_did_registry_data_room_post_deploy",
                     params.didRegistryAdmin,
                     expected.didRegistryProxy,
                     abi.encodeCall(
@@ -497,7 +540,63 @@ contract Deploy is Script, Config {
                     )
                 );
             } else {
-                console2.log("wire_did_registry_data_room: already configured");
+                MoleculeOclDidRegistry didRegistry = MoleculeOclDidRegistry(expected.didRegistryProxy);
+                address currentDerivationConfig = address(didRegistry.derivationConfig());
+                address currentAccountVerifier =
+                    address(didRegistry.verifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT));
+                address currentDataRoomVerifier =
+                    address(didRegistry.verifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM));
+
+                if (currentDerivationConfig == address(0)) {
+                    _printTx(
+                        "wire_did_registry_derivation_config",
+                        params.didRegistryAdmin,
+                        expected.didRegistryProxy,
+                        abi.encodeCall(MoleculeOclDidRegistry.setDerivationConfig, (expected.oclDerivationConfig))
+                    );
+                } else {
+                    require(
+                        currentDerivationConfig == expected.oclDerivationConfig,
+                        "DID registry derivationConfig mismatch"
+                    );
+                    console2.log("wire_did_registry_derivation_config: already configured");
+                }
+
+                if (currentAccountVerifier != expected.odfVerifier) {
+                    _printTx(
+                        "wire_did_registry_account",
+                        params.didRegistryAdmin,
+                        expected.didRegistryProxy,
+                        abi.encodeCall(
+                            MoleculeOclDidRegistry.setVerifier,
+                            (
+                                DID_REGISTRY_PROVIDER_ODF,
+                                DID_REGISTRY_SUBJECT_ACCOUNT,
+                                IDidVerifier(expected.odfVerifier)
+                            )
+                        )
+                    );
+                } else {
+                    console2.log("wire_did_registry_account: already configured");
+                }
+
+                if (currentDataRoomVerifier != expected.odfVerifier) {
+                    _printTx(
+                        "wire_did_registry_data_room",
+                        params.didRegistryAdmin,
+                        expected.didRegistryProxy,
+                        abi.encodeCall(
+                            MoleculeOclDidRegistry.setVerifier,
+                            (
+                                DID_REGISTRY_PROVIDER_ODF,
+                                DID_REGISTRY_SUBJECT_DATA_ROOM,
+                                IDidVerifier(expected.odfVerifier)
+                            )
+                        )
+                    );
+                } else {
+                    console2.log("wire_did_registry_data_room: already configured");
+                }
             }
         }
         console2.log("====================================");

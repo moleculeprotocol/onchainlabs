@@ -616,10 +616,11 @@ contract OnChainLab is
     // PUBLIC FUNCTIONS
     // ============================================================================
 
-    /// @notice Returns the canonical OCL identity derived from this account address.
+    /// @notice Returns the canonical OCL identity derived from this account and bound tokenId.
     /// @dev Computed on read to avoid persistent storage writes during initialization.
     function oclId() public view returns (bytes32) {
-        return OclIdLib.deriveEvmOclId(address(this));
+        (,, uint256 tokenId) = token();
+        return OclIdLib.deriveEvmOclId(address(this), tokenId);
     }
 
     /// @notice Returns the address that is authorized to sign transactions for this account

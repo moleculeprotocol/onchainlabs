@@ -175,7 +175,7 @@ contract OnChainLabFactory {
 
     /// @notice Returns the canonical oclId for a LabNFT tokenId.
     function oclIdOfToken(uint256 tokenId) external view returns (bytes32) {
-        return OclIdLib.deriveEvmOclId(accountOfToken(tokenId));
+        return OclIdLib.deriveEvmOclId(accountOfToken(tokenId), tokenId);
     }
 
     /// @notice Re-runs account initialization checks through the factory.
@@ -218,7 +218,7 @@ contract OnChainLabFactory {
 
         _initializeAccount(accountContract);
 
-        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account);
+        bytes32 expectedOclId = OclIdLib.deriveEvmOclId(account, tokenId);
         bytes32 actualOclId = accountContract.oclId();
         if (actualOclId != expectedOclId) revert OclIdMismatch(expectedOclId, actualOclId);
 

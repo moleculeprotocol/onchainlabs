@@ -120,7 +120,7 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable {
         if (msg.sender != config.factory()) revert InvalidFactory();
 
         address account = config.accountOf(tokenId);
-        bytes32 oclId = OclIdLib.deriveEvmOclId(account);
+        bytes32 oclId = OclIdLib.deriveEvmOclId(account, tokenId);
         bytes32 salt = OclIdLib.deriveCanonicalSalt(address(this), tokenId);
 
         emit OclIdentityCreated(account, oclId, tokenId, salt, config.CANONICAL_CHAIN_ID());
@@ -139,7 +139,7 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable {
     /// @return The canonical oclId derived from the derivation config.
     function oclIdOf(uint256 tokenId) external view returns (bytes32) {
         if (address(derivationConfig) == address(0)) revert InvalidDerivationConfig();
-        return OclIdLib.deriveEvmOclId(derivationConfig.accountOf(tokenId));
+        return OclIdLib.deriveEvmOclId(derivationConfig.accountOf(tokenId), tokenId);
     }
 
     /// @notice Returns the next tokenId that will be assigned by a public sequential mint.

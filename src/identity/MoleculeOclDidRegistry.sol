@@ -9,11 +9,14 @@ import {Initializable} from "@openzeppelin-contracts-5.6.0/proxy/utils/Initializ
 
 import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.sol";
 import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
+import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {
     MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
     MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION,
-    DID_REGISTRY_LINK_DID_REQUEST_TYPEHASH
+    DID_REGISTRY_LINK_DID_REQUEST_TYPEHASH,
+    OCL_ID_VERSION_1,
+    OCL_ID_NAMESPACE_EVM
 } from "src/types/Constants.sol";
 
 // aderyn-fp-next-line(contract-locks-ether)
@@ -57,6 +60,8 @@ contract MoleculeOclDidRegistry is
     ) public didRecord;
     /// @notice Verifier contract for each (provider, subject) pair.
     mapping(bytes32 provider => mapping(bytes32 subject => IDidVerifier)) public verifier;
+    /// @notice Trusted canonical derivation source for `(tokenId => canonical account)` resolution.
+    IOclDerivationConfig public derivationConfig;
 
     /// @notice Reverts when a signed link request is submitted after its deadline.
     error RequestExpired(uint256 deadline, uint256 nowTs);
@@ -78,6 +83,16 @@ contract MoleculeOclDidRegistry is
     error BatchEmpty();
     /// @notice Reverts when the DID string is empty.
     error EmptyDid();
+    /// @notice Reverts when `setDerivationConfig` receives a zero or non-contract address.
+    error InvalidDerivationConfig(address derivationConfig);
+    /// @notice Reverts when setting derivation config more than once.
+    error DerivationConfigAlreadySet();
+    /// @notice Reverts when EVM v1 semantic validation is required but config is unset.
+    error DerivationConfigNotSet();
+    /// @notice Reverts when embedded `(tokenId,address)` does not match canonical derivation output.
+    error OclIdTokenAccountBindingMismatch(
+        bytes32 oclId, uint256 tokenId, address packedAccount, address canonicalAccount
+    );
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     /// @dev The EIP-712 domain separator is safe behind a UUPS proxy because OpenZeppelin 5.x's
@@ -138,6 +153,17 @@ contract MoleculeOclDidRegistry is
         emit VerifierSet(provider, subject, address(_verifier));
     }
 
+    /// @notice Binds a trusted canonical derivation source once.
+    /// @dev Restricted to `DEFAULT_ADMIN_ROLE`. Immutable after first set to reduce trust drift.
+    function setDerivationConfig(address _derivationConfig) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (_derivationConfig == address(0) || _derivationConfig.code.length == 0) {
+            revert InvalidDerivationConfig(_derivationConfig);
+        }
+        if (address(derivationConfig) != address(0)) revert DerivationConfigAlreadySet();
+        derivationConfig = IOclDerivationConfig(_derivationConfig);
+        emit DerivationConfigSet(_derivationConfig);
+    }
+
     /// @notice Links a single DID to an OCL ID via a pluggable verifier.
     /// @param req EIP-712 request payload containing OCL ID, provider, subject, DID, replay ID, and deadline.
     /// @param proof Verifier-specific proof bytes (e.g. raw ed25519 signature).
@@ -187,6 +213,7 @@ contract MoleculeOclDidRegistry is
     {
         // --- Shared controls ---
         if (!OclIdLib.isStructurallyValid(req.oclId)) revert InvalidOclId(req.oclId);
+        _validateOclIdSemanticBinding(req.oclId);
         if (bytes(req.did).length == 0) revert EmptyDid();
         if (req.deadline < block.timestamp) revert RequestExpired(req.deadline, block.timestamp);
         if (usedRequestId[req.requestId]) revert RequestAlreadyUsed(req.requestId);
@@ -290,6 +317,22 @@ contract MoleculeOclDidRegistry is
                 req.deadline
             )
         );
+    }
+
+    /// @notice Enforces semantic token-account binding for EVM v1 oclIds.
+    /// @dev No-op for non-EVM or non-v1 oclId formats to preserve forward compatibility.
+    function _validateOclIdSemanticBinding(bytes32 oclId) internal view {
+        if (OclIdLib.version(oclId) != OCL_ID_VERSION_1 || OclIdLib.namespace(oclId) != OCL_ID_NAMESPACE_EVM) return;
+
+        IOclDerivationConfig config = derivationConfig;
+        if (address(config) == address(0)) revert DerivationConfigNotSet();
+
+        uint256 tokenId = uint256(OclIdLib.extractTokenId(oclId));
+        address packedAccount = OclIdLib.extractAddress(oclId);
+        address canonicalAccount = config.accountOf(tokenId);
+        if (packedAccount != canonicalAccount) {
+            revert OclIdTokenAccountBindingMismatch(oclId, tokenId, packedAccount, canonicalAccount);
+        }
     }
 
     /// @notice UUPS authorization hook for implementation upgrades.

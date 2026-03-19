@@ -21,6 +21,7 @@ contract DeployMoleculeOclDidRegistry is Script {
         address verifierAdmin = vm.envAddress("ODF_CO_ATTEST_VERIFIER_ADMIN");
         address kamuAttester = vm.envAddress("ODF_KAMU_ATTESTER");
         address moleculeAttester = vm.envAddress("ODF_MOLECULE_ATTESTER");
+        address derivationConfig = vm.envAddress("MOLECULE_OCL_DERIVATION_CONFIG");
 
         // Deployer must be the registry admin to call setVerifier during deployment.
         require(vm.addr(deployerKey) == admin, "deployer must match MOLECULE_DID_REGISTRY_ADMIN");
@@ -32,6 +33,7 @@ contract DeployMoleculeOclDidRegistry is Script {
         OdfCoAttestVerifier verifier = new OdfCoAttestVerifier(kamuAttester, moleculeAttester, verifierAdmin);
 
         MoleculeOclDidRegistry registry = MoleculeOclDidRegistry(address(proxy));
+        registry.setDerivationConfig(derivationConfig);
         registry.setVerifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(verifier)));
         registry.setVerifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, IDidVerifier(address(verifier)));
         vm.stopBroadcast();
@@ -44,5 +46,6 @@ contract DeployMoleculeOclDidRegistry is Script {
         console2.log("Verifier admin:", verifierAdmin);
         console2.log("Kamu attester:", kamuAttester);
         console2.log("Molecule attester:", moleculeAttester);
+        console2.log("Derivation config:", derivationConfig);
     }
 }

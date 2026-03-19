@@ -57,6 +57,7 @@ interface IMoleculeOclDidRegistry {
 
     event VerifierSet(bytes32 indexed provider, bytes32 indexed subject, address verifier);
     event RelayerUpdated(address indexed oldRelayer, address indexed newRelayer);
+    event DerivationConfigSet(address indexed derivationConfig);
 
     function linkDid(LinkDidRequest calldata req, bytes calldata proof, LinkDidAttestation[] calldata attestations)
         external;
@@ -70,6 +71,8 @@ interface IMoleculeOclDidRegistry {
     function getActiveDid(bytes32 oclId, bytes32 provider, bytes32 subject) external view returns (string memory);
 
     function setVerifier(bytes32 provider, bytes32 subject, IDidVerifier verifier) external;
+
+    function setDerivationConfig(address derivationConfig) external;
 
     function setRelayer(address oldRelayer, address newRelayer) external;
 }
