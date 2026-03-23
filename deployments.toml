@@ -6,6 +6,12 @@
 # - Set chain sections by name (e.g., [sepolia]) or by numeric chain ID.
 # - `erc6551_registry` MUST be provided and MUST already be deployed.
 # - Any address set to 0x000... will be deployed by the script (where allowed).
+#
+# Controller legend:
+#   [Molecule]  — Molecule-controlled EOA (or multisig in production).
+#   [Kamu]      — Kamu-controlled EOA.
+#   [External]  — Canonical protocol singleton; not controlled by either party.
+#   [Ephemeral] — Only needed during deployment wiring; no ongoing privilege.
 # ------------------------------------------------------------------------------
 
 [sepolia]
@@ -13,33 +19,53 @@
 endpoint_url = "${SEPOLIA_RPC}"
 
 [sepolia.address]
-# Required external dependencies.
-entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"
-molecule_registry_attestor = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
-beacon_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
 
-# CREATE2 deterministic deployment — globally pinned (must match across all chains).
-lab_nft_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
-factory_configurator = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
-derivation_config_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+# ---------------------------------------------------------------------------
+# External protocol singletons [External]
+# These are canonical immutable contracts that must already exist on-chain.
+# ---------------------------------------------------------------------------
+entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"         # [External] ERC-4337 EntryPoint v0.7 singleton
+erc6551_registry = "0x000000006551c19487814612e58FE06813775758"    # [External] ERC-6551 Registry singleton (MUST be deployed)
 
-# Required existing registry (MUST be deployed).
-erc6551_registry = "0x000000006551c19487814612e58FE06813775758"
+# ---------------------------------------------------------------------------
+# Molecule-controlled — ongoing operational roles
+# These accounts retain active privileges after deployment and are used
+# during normal system operation (upgrades, attestation, relaying, etc.).
+# ---------------------------------------------------------------------------
+beacon_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"                # [Molecule] Owns OnChainLabBeacon; controls implementation upgrades for ALL accounts
+molecule_registry_attestor = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"   # [Molecule] Trusted ERC-7484 attestor; gates module installation on every account
+molecule_ocl_did_registry_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"   # [Molecule] DEFAULT_ADMIN + UPGRADER on MoleculeOclDidRegistry; pause/unpause, verifier mgmt, UUPS upgrades
+molecule_ocl_did_registry_relayer = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8" # [Molecule] RELAYER_ROLE on MoleculeOclDidRegistry; submits linkDid/linkDidBatch txs
+odf_co_attest_verifier_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"      # [Molecule] DEFAULT_ADMIN on OdfCoAttestVerifier; rotates attester addresses
+odf_molecule_attester = "0x4DA8c10712982bAD4148A5aea2b3c38c5E0aF00a"             # [Molecule] Signs EIP-712 co-attestations for DID verification — MUST differ from odf_kamu_attester
 
-# Optional deployments (set to 0x0 to deploy).
+# ---------------------------------------------------------------------------
+# Molecule-controlled — CREATE2 deterministic deployment params
+# These addresses are baked into CREATE2 initcode. They MUST match across all
+# chains to preserve deterministic addresses. Changing any value changes every
+# deployed contract address.
+# ---------------------------------------------------------------------------
+lab_nft_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"           # [Molecule] DEFAULT_ADMIN + UPGRADER on LabNFT; base URI, withdrawal, UUPS upgrades
+factory_configurator = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"     # [Molecule] [Ephemeral] Calls OnChainLabFactory.setDerivationConfig() once during wiring; no ongoing privilege
+derivation_config_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"  # [Molecule] [Ephemeral] Calls OclDerivationConfig.setFactory() once during wiring; no ongoing privilege
+
+# ---------------------------------------------------------------------------
+# Kamu-controlled
+# ---------------------------------------------------------------------------
+# NOTE: odf_kamu_attester and odf_molecule_attester MUST BE DIFFERENT addresses.
+odf_kamu_attester = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"   # [Kamu] Signs ECDSA co-attestations for DID verification — MUST differ from odf_molecule_attester
+
+# ---------------------------------------------------------------------------
+# Optional deployments (set to 0x0 to have the script deploy fresh).
+# ---------------------------------------------------------------------------
 erc7484_registry = "0x0000000000000000000000000000000000000000"
 lab_nft = "0x0000000000000000000000000000000000000000"
 root_validator = "0x0000000000000000000000000000000000000000"
 
-# DID registry role configuration (required).
-molecule_ocl_did_registry_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
-molecule_ocl_did_registry_relayer = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
-odf_co_attest_verifier_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
-# NOTE: The odf_kamu_attester and odf_molecule_attester MUST BE DIFFERENT
-odf_kamu_attester = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
-odf_molecule_attester = "0x4DA8c10712982bAD4148A5aea2b3c38c5E0aF00a"
-
-# These are written by the script after a successful deployment.
+# ---------------------------------------------------------------------------
+# Script-managed — written by the deployment script after successful deploy.
+# Do not set these manually unless re-pointing at existing deployments.
+# ---------------------------------------------------------------------------
 factory = "0x0000000000000000000000000000000000000000"
 implementation = "0x0000000000000000000000000000000000000000"
 router = "0x0000000000000000000000000000000000000000"
