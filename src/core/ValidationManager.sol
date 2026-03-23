@@ -13,7 +13,6 @@ import {
     VALIDATION_MANAGER_STORAGE_SLOT,
     VALIDATION_TYPE_VALIDATOR,
     VALIDATION_TYPE_ROOT,
-    VALIDATION_TYPE_PERMISSION,
     MODULE_TYPE_VALIDATOR,
     MAX_NONCE_INCREMENT_SIZE
 } from "src/types/Constants.sol";
@@ -118,9 +117,6 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
             IValidator validator = ValidatorLib.getValidator(vId);
             validator.onInstall(validatorData);
             emit IERC7579Account.ModuleInstalled(MODULE_TYPE_VALIDATOR, address(validator));
-        } else if (vType == VALIDATION_TYPE_PERMISSION) {
-            // If the validator is a permission, install the permission
-            // PLACEHOLDER: Call `_installPermission` function to install the permission
         }
     }
 

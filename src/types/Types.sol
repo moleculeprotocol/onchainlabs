@@ -72,7 +72,6 @@ type ValidationId is bytes21;
 // ValidationType can be:
 // 0x00 : ROOT (default validator)
 // 0x01 : VALIDATOR (any additional validators that might be installed)
-// 0x02 : PERMISSION  (TODO:)
 type ValidationType is bytes1;
 
 using {vTypeEqual as ==} for ValidationType global;
