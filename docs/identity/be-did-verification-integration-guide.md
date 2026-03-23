@@ -117,7 +117,7 @@ These values are defined in `src/types/Constants.sol`. The BE must compute ident
 
 ### EIP-712 Domain Parameters
 
-**Registry domain** (used only for `requestHash` struct hashing — the registry does NOT sign anything, so this domain is informational only):
+**Registry domain** (used both by off-chain signers — e.g. Kamu's EIP-712 signing endpoint — and on-chain via `_hashTypedDataV4()` to domain-bind the `requestHash` before passing it to verifiers, ensuring cross-chain and cross-contract replay protection at the registry level):
 
 | Field | Value |
 |---|---|
@@ -217,16 +217,18 @@ function linkDidBatch(
 
 ---
 
-## 8. Computing `requestHash` (EIP-712 Struct Hash)
+## 8. Computing `requestHash` (Domain-Bound EIP-712 Digest)
 
-The `requestHash` is an EIP-712 struct hash computed by the registry. The BE must compute the **identical** hash off-chain because it is an input to the Molecule attestation.
+The `requestHash` is a **full EIP-712 digest** — a struct hash combined with the registry's domain separator. The registry computes it on-chain via `_hashTypedDataV4(_hashRequest(req))`. The BE must compute the **identical** hash off-chain because it is an input to the Molecule attestation.
+
+**Step 1: Compute the struct hash**
 
 ```typescript
 const LINK_DID_REQUEST_TYPEHASH = keccak256(
   "LinkDidRequest(bytes32 oclId,bytes32 provider,bytes32 subject,string did,bytes32 requestId,uint256 deadline)"
 );
 
-function hashRequest(req: LinkDidRequest): string {
+function hashStructLinkDidRequest(req: LinkDidRequest): string {
   return keccak256(
     abiEncode(
       ["bytes32", "bytes32", "bytes32", "bytes32", "bytes32", "bytes32", "uint256"],
@@ -244,9 +246,18 @@ function hashRequest(req: LinkDidRequest): string {
 }
 ```
 
+**Step 2: Apply the registry's EIP-712 domain separator**
+
+```typescript
+const registryDomainSep = computeDomainSeparator(
+  "MoleculeOclDidRegistry", "1", chainId, registryProxyAddress
+);
+const requestHash = keccak256(concat(["0x1901", registryDomainSep, structHash]));
+```
+
 **Critical:** Use `abi.encode` (ABI-padded to 32 bytes), NOT `abi.encodePacked`. The `did` field is a dynamic `string` and must be hashed as `keccak256(bytes(did))` before inclusion, per EIP-712 encoding rules for dynamic types.
 
-This is a **struct hash only** — it does NOT include the `\x19\x01` prefix or domain separator. The registry computes it as a pure function via `_hashRequest`.
+The `requestHash` is a **full EIP-712 digest** bound to the registry's domain (chain ID + contract address). This ensures cross-chain and cross-contract replay protection at the registry level. Using only the bare struct hash (without the domain separator) will produce a different value than the on-chain computation.
 
 ---
 
@@ -316,7 +327,7 @@ const bindingHash = keccak256(
     ["bytes32", "bytes32", "bytes32", "bytes32"],
     [
       CO_ATTESTATION_BINDING_TYPEHASH,
-      requestHash,   // from §8
+      requestHash,   // from §8 (domain-bound EIP-712 digest, NOT the bare struct hash)
       verifierId,    // keccak256("odf/co-attest/v1")
       proofHash      // keccak256(proof)
     ]
@@ -387,8 +398,10 @@ const req = {
 const proof = hexDecode(kamuResponse.signature);
 
 // 3. Compute derived values
-const proofHash   = keccak256(proof);
-const requestHash = hashRequest(req);  // per §8
+const proofHash    = keccak256(proof);
+const structHash   = hashStructLinkDidRequest(req);           // struct hash (§8 step 1)
+const registryDomainSep = computeRegistryDomainSeparator(chainId, registryProxyAddress);
+const requestHash  = keccak256(concat(["0x1901", registryDomainSep, structHash]));  // §8 step 2
 
 // 4. Get Kamu attestation (raw ECDSA over proofHash — from Kamu)
 const kamuSig = kamuResponse.attestation; // or sign locally if Kamu provides the key
@@ -418,9 +431,15 @@ const reqs = [
   { ...baseFields, subject: keccak256("data_room"), did: dataRoomDid,  requestId: id2 },
 ];
 const proofs = [proof, proof];  // same proof can be used if from same Kamu response
+
+// Compute domain-bound requestHash for each item (§8)
+const registryDomainSep = computeRegistryDomainSeparator(chainId, registryProxyAddress);
+const reqHash0 = keccak256(concat(["0x1901", registryDomainSep, hashStructLinkDidRequest(reqs[0])]));
+const reqHash1 = keccak256(concat(["0x1901", registryDomainSep, hashStructLinkDidRequest(reqs[1])]));
+
 const attestations = [
-  buildAttestations(hashRequest(reqs[0]), keccak256(proof)),
-  buildAttestations(hashRequest(reqs[1]), keccak256(proof)),
+  buildAttestations(reqHash0, keccak256(proof)),
+  buildAttestations(reqHash1, keccak256(proof)),
 ];
 
 await registry.linkDidBatch(reqs, proofs, attestations);
@@ -521,8 +540,10 @@ The registry reverts with typed errors. The BE should decode these for diagnosti
    ├─▸ requestId = freshUniqueId()
    └─▸ deadline  = now + 1hr
 
-5. BE computes requestHash
-   └─▸ requestHash = hashRequest(req)   // EIP-712 struct hash (§8)
+5. BE computes requestHash (domain-bound EIP-712 digest)
+   ├─▸ structHash      = hashStructLinkDidRequest(req)   // struct hash (§8 step 1)
+   ├─▸ registryDomainSep = computeRegistryDomainSeparator(chainId, registryProxyAddress)
+   └─▸ requestHash     = keccak256("\x19\x01" ++ registryDomainSep ++ structHash)  // §8 step 2
 
 6. BE signs Molecule attestation
    └─▸ moleculeSig = signEIP712CoAttestationBinding(requestHash, proofHash)
@@ -580,12 +601,29 @@ function deriveEvmOclId(tbaAddress: string): string {
   return ethers.zeroPadValue(ethers.toBeHex(packed), 32);
 }
 
-// --- Compute requestHash (EIP-712 struct hash) ---
+// --- Compute registry domain separator ---
+function computeRegistryDomainSeparator(chainId: bigint, registryProxyAddress: string): string {
+  return ethers.keccak256(
+    ethers.AbiCoder.defaultAbiCoder().encode(
+      ["bytes32", "bytes32", "bytes32", "uint256", "address"],
+      [
+        DOMAIN_TYPEHASH,
+        ethers.keccak256(ethers.toUtf8Bytes("MoleculeOclDidRegistry")),
+        ethers.keccak256(ethers.toUtf8Bytes("1")),
+        chainId,
+        registryProxyAddress,
+      ]
+    )
+  );
+}
+
+// --- Compute requestHash (domain-bound EIP-712 digest) ---
 function hashRequest(req: {
   oclId: string; provider: string; subject: string;
   did: string; requestId: string; deadline: bigint;
-}): string {
-  return ethers.keccak256(
+}, chainId: bigint, registryProxyAddress: string): string {
+  // Step 1: struct hash
+  const structHash = ethers.keccak256(
     ethers.AbiCoder.defaultAbiCoder().encode(
       ["bytes32", "bytes32", "bytes32", "bytes32", "bytes32", "bytes32", "uint256"],
       [
@@ -599,6 +637,10 @@ function hashRequest(req: {
       ]
     )
   );
+
+  // Step 2: apply registry domain separator
+  const registryDomainSep = computeRegistryDomainSeparator(chainId, registryProxyAddress);
+  return ethers.keccak256(ethers.concat(["0x1901", registryDomainSep, structHash]));
 }
 
 // --- Sign Molecule attestation (EIP-712) ---
@@ -682,6 +724,10 @@ The `proof` bytes submitted on-chain must be the exact bytes from Kamu's respons
 ### Wrong signature byte order
 
 Signatures must be 65 bytes in `r (32) || s (32) || v (1)` order. Some libraries return `v || r || s`. Ensure you match the `r ++ s ++ v` format expected by OpenZeppelin's `ECDSA.recover`.
+
+### Using the bare struct hash as `requestHash` instead of the domain-bound hash
+
+The `requestHash` must include the registry's EIP-712 domain separator (chain ID + registry proxy address). Using only the struct hash (output of `hashStructLinkDidRequest`) without applying the domain separator will produce a different value than the on-chain computation, causing the Molecule attestation to fail verification. See §8 for the two-step computation.
 
 ### Deadline too tight
 

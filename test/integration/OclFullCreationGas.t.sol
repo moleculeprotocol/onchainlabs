@@ -47,7 +47,9 @@ import {
     ODF_CO_ATTEST_VERIFIER_ID,
     CO_ATTESTATION_BINDING_TYPEHASH,
     ODF_CO_ATTEST_VERIFIER_EIP712_NAME,
-    ODF_CO_ATTEST_VERIFIER_EIP712_VERSION
+    ODF_CO_ATTEST_VERIFIER_EIP712_VERSION,
+    MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
+    MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION
 } from "src/types/Constants.sol";
 
 /// @title OclFullCreationGasTest
@@ -101,6 +103,19 @@ contract OclFullCreationGasTest is OnChainLabTestSetup {
                 req.deadline
             )
         );
+    }
+
+    function _domainBoundHash(bytes32 structHash) internal view returns (bytes32) {
+        bytes32 domainSeparator = keccak256(
+            abi.encode(
+                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME)),
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION)),
+                block.chainid,
+                address(didRegistry)
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
     }
 
     function _signKamu(bytes32 proofHash) internal view returns (bytes memory) {
@@ -173,8 +188,10 @@ contract OclFullCreationGasTest is OnChainLabTestSetup {
 
         IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
             new IMoleculeOclDidRegistry.LinkDidAttestation[][](2);
-        attestations[0] = _buildAttestations(_signKamu(proofHash), _signMolecule(_hashRequest(reqs[0]), proofHash));
-        attestations[1] = _buildAttestations(_signKamu(proofHash), _signMolecule(_hashRequest(reqs[1]), proofHash));
+        attestations[0] =
+            _buildAttestations(_signKamu(proofHash), _signMolecule(_domainBoundHash(_hashRequest(reqs[0])), proofHash));
+        attestations[1] =
+            _buildAttestations(_signKamu(proofHash), _signMolecule(_domainBoundHash(_hashRequest(reqs[1])), proofHash));
 
         vm.prank(didRelayer);
         didRegistry.linkDidBatch(reqs, proofs, attestations);
@@ -223,8 +240,8 @@ contract OclFullCreationGasTest is OnChainLabTestSetup {
             deadline: block.timestamp + 1 days
         });
 
-        bytes32 accHash = _hashRequest(accountReq);
-        bytes32 drHash = _hashRequest(dataroomReq);
+        bytes32 accHash = _domainBoundHash(_hashRequest(accountReq));
+        bytes32 drHash = _domainBoundHash(_hashRequest(dataroomReq));
 
         vm.startPrank(didRelayer);
         didRegistry.linkDid(

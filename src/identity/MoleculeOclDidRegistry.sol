@@ -35,6 +35,13 @@ import {
 ///  - Data model:
 ///    - `activeDidHash` stores the currently active DID hash for each `(oclId, provider, subject)`.
 ///    - `didRecord` stores historical versions, active status, DID string, tier, and proof data.
+///  - EIP-712 domain (`EIP712` inheritance) serves a dual purpose:
+///    1. Defines the canonical domain parameters ("MoleculeOclDidRegistry", "1") that off-chain
+///       signers (e.g. Kamu's EIP-712 signing endpoint) must use when computing the full EIP-712
+///       digest for ed25519 proof generation.
+///    2. Provides `_hashTypedDataV4()` used on-chain to domain-bind the `requestHash` before
+///       passing it to verifiers, ensuring cross-chain and cross-contract replay protection at
+///       the registry level.
 contract MoleculeOclDidRegistry is
     Initializable,
     AccessControl,
@@ -218,8 +225,8 @@ contract MoleculeOclDidRegistry is
         if (req.deadline < block.timestamp) revert RequestExpired(req.deadline, block.timestamp);
         if (usedRequestId[req.requestId]) revert RequestAlreadyUsed(req.requestId);
 
-        // --- Compute request hash ---
-        bytes32 requestHash = _hashRequest(req);
+        // --- Compute domain-bound request hash ---
+        bytes32 requestHash = _hashTypedDataV4(_hashRequest(req));
 
         // --- Resolve verifier ---
         IDidVerifier v = verifier[req.provider][req.subject];
@@ -304,8 +311,9 @@ contract MoleculeOclDidRegistry is
 
     /// @notice Builds the EIP-712 struct hash for a link request.
     /// @param req Request payload to hash.
-    /// @return Struct hash used with `_hashTypedDataV4` for signature verification.
-    function _hashRequest(LinkDidRequest calldata req) internal pure returns (bytes32) {
+    /// @return EIP-712 struct hash of the link request. Combined with the registry's domain separator
+    ///         in `_linkDid` before being passed to verifiers.
+    function _hashRequest(LinkDidRequest calldata req) internal view returns (bytes32) {
         return keccak256(
             abi.encode(
                 DID_REGISTRY_LINK_DID_REQUEST_TYPEHASH,

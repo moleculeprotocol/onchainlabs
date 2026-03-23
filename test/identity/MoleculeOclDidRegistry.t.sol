@@ -17,9 +17,12 @@ import {MockOclDerivationConfig} from "test/mock/MockOclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {
     DID_REGISTRY_LINK_DID_REQUEST_TYPEHASH,
+    DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
     DID_REGISTRY_PROVIDER_ODF,
     DID_REGISTRY_SUBJECT_ACCOUNT,
-    DID_REGISTRY_SUBJECT_DATA_ROOM
+    DID_REGISTRY_SUBJECT_DATA_ROOM,
+    MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
+    MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION
 } from "src/types/Constants.sol";
 
 contract MoleculeOclDidRegistryTest is Test {
@@ -110,6 +113,19 @@ contract MoleculeOclDidRegistryTest is Test {
                 req.deadline
             )
         );
+    }
+
+    function _domainBoundHash(bytes32 structHash) internal view returns (bytes32) {
+        bytes32 domainSeparator = keccak256(
+            abi.encode(
+                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME)),
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION)),
+                block.chainid,
+                address(registry)
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
     }
 
     // ============================================================================
@@ -929,7 +945,7 @@ contract MoleculeOclDidRegistryTest is Test {
 
         IMoleculeOclDidRegistry.LinkDidRequest memory req =
             _buildAccountRequest(oclId, did, bytes32(uint256(850)), 1 days);
-        bytes32 requestHash = _hashRequest(req);
+        bytes32 requestHash = _domainBoundHash(_hashRequest(req));
         IMoleculeOclDidRegistry.LinkDidAttestation[] memory attestations = _emptyAttestations();
 
         vm.expectEmit(true, true, false, true, address(registry));

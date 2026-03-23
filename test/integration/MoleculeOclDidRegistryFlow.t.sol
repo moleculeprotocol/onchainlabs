@@ -24,7 +24,9 @@ import {
     CO_ATTESTATION_BINDING_TYPEHASH,
     ODF_CO_ATTEST_VERIFIER_EIP712_NAME,
     ODF_CO_ATTEST_VERIFIER_EIP712_VERSION,
-    DID_REGISTRY_EIP712_DOMAIN_TYPEHASH
+    DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+    MOLECULE_OCL_DID_REGISTRY_EIP712_NAME,
+    MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION
 } from "src/types/Constants.sol";
 
 contract MockEntryPoint {
@@ -150,6 +152,19 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         );
     }
 
+    function _domainBoundHash(bytes32 structHash) internal view returns (bytes32) {
+        bytes32 domainSeparator = keccak256(
+            abi.encode(
+                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME)),
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION)),
+                block.chainid,
+                address(didRegistry)
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+    }
+
     function _buildAttestations(bytes memory kamuSig, bytes memory moleculeSig)
         internal
         pure
@@ -203,8 +218,8 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
             new IMoleculeOclDidRegistry.LinkDidAttestation[][](2);
 
-        bytes32 reqHash0 = _hashRequest(reqs[0]);
-        bytes32 reqHash1 = _hashRequest(reqs[1]);
+        bytes32 reqHash0 = _domainBoundHash(_hashRequest(reqs[0]));
+        bytes32 reqHash1 = _domainBoundHash(_hashRequest(reqs[1]));
 
         attestations[0] = _buildAttestations(_signKamu(proofHash), _signMolecule(reqHash0, proofHash));
         attestations[1] = _buildAttestations(_signKamu(proofHash), _signMolecule(reqHash1, proofHash));
@@ -244,7 +259,7 @@ contract MoleculeOclDidRegistryFlowTest is Test {
             deadline: block.timestamp + 1 days
         });
 
-        bytes32 requestHash = _hashRequest(req);
+        bytes32 requestHash = _domainBoundHash(_hashRequest(req));
         bytes memory kamuSig = _signKamu(proofHash);
 
         // Molecule signs under wrong domain (address(0xBEEF) instead of odfVerifier)
@@ -304,8 +319,10 @@ contract MoleculeOclDidRegistryFlowTest is Test {
 
         IMoleculeOclDidRegistry.LinkDidAttestation[][] memory attestations =
             new IMoleculeOclDidRegistry.LinkDidAttestation[][](2);
-        attestations[0] = _buildAttestations(_signKamu(proofHash), _signMolecule(_hashRequest(reqs[0]), proofHash));
-        attestations[1] = _buildAttestations(_signKamu(proofHash), _signMolecule(_hashRequest(reqs[1]), proofHash));
+        attestations[0] =
+            _buildAttestations(_signKamu(proofHash), _signMolecule(_domainBoundHash(_hashRequest(reqs[0])), proofHash));
+        attestations[1] =
+            _buildAttestations(_signKamu(proofHash), _signMolecule(_domainBoundHash(_hashRequest(reqs[1])), proofHash));
 
         vm.prank(relayer);
         didRegistry.linkDidBatch(reqs, proofs, attestations);
@@ -334,7 +351,7 @@ contract MoleculeOclDidRegistryFlowTest is Test {
             deadline: block.timestamp + 1 days
         });
 
-        bytes32 reqHash1 = _hashRequest(req1);
+        bytes32 reqHash1 = _domainBoundHash(_hashRequest(req1));
         IMoleculeOclDidRegistry.LinkDidAttestation[] memory att1 =
             _buildAttestations(_signKamu(proofHash), _signMolecule(reqHash1, proofHash));
 
@@ -358,7 +375,7 @@ contract MoleculeOclDidRegistryFlowTest is Test {
             deadline: block.timestamp + 1 days
         });
 
-        bytes32 reqHash2 = _hashRequest(req2);
+        bytes32 reqHash2 = _domainBoundHash(_hashRequest(req2));
         IMoleculeOclDidRegistry.LinkDidAttestation[] memory att2 =
             _buildAttestations(_signKamu(proofHash2), _signMolecule(reqHash2, proofHash2));
 
@@ -375,5 +392,145 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         (, bool oldActive,,,,,) =
             didRegistry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, oldHash);
         assertFalse(oldActive, "old DID should be deactivated after rotation");
+    }
+
+    // ============================================================================
+    // DOMAIN BINDING TESTS
+    // ============================================================================
+
+    function test_LinkDid_DifferentRegistryAddressProducesDifferentRequestHash() public {
+        // Deploy a second registry instance at a different address
+        vm.startPrank(deployer);
+        MoleculeOclDidRegistry registryImpl2 = new MoleculeOclDidRegistry();
+        bytes memory initData2 = abi.encodeCall(MoleculeOclDidRegistry.initialize, (deployer, relayer));
+        ERC1967Proxy proxy2 = new ERC1967Proxy(address(registryImpl2), initData2);
+        MoleculeOclDidRegistry didRegistry2 = MoleculeOclDidRegistry(address(proxy2));
+        vm.stopPrank();
+
+        // Same request parameters
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: bytes32(uint256(1)),
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: "did:odf:ed25519:domaintest",
+            requestId: keccak256("domain-test-1"),
+            deadline: block.timestamp + 1 days
+        });
+
+        bytes32 structHash = _hashRequest(req);
+
+        // Compute domain-bound hashes for each registry
+        bytes32 domainSep1 = keccak256(
+            abi.encode(
+                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME)),
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION)),
+                block.chainid,
+                address(didRegistry)
+            )
+        );
+        bytes32 domainSep2 = keccak256(
+            abi.encode(
+                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME)),
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION)),
+                block.chainid,
+                address(didRegistry2)
+            )
+        );
+
+        bytes32 requestHash1 = keccak256(abi.encodePacked("\x19\x01", domainSep1, structHash));
+        bytes32 requestHash2 = keccak256(abi.encodePacked("\x19\x01", domainSep2, structHash));
+
+        assertNotEq(requestHash1, requestHash2, "domain-bound hashes must differ for different registry addresses");
+    }
+
+    function test_RevertWhen_MoleculeAttestationFromDifferentRegistryDomain() public {
+        vm.prank(user);
+        (address account,) = onChainLabFactory.mintAndCreateAccount(user);
+        bytes32 oclId = OnChainLab(payable(account)).oclId();
+
+        // Deploy a second registry instance
+        vm.startPrank(deployer);
+        MoleculeOclDidRegistry registryImpl2 = new MoleculeOclDidRegistry();
+        bytes memory initData2 = abi.encodeCall(MoleculeOclDidRegistry.initialize, (deployer, relayer));
+        ERC1967Proxy proxy2 = new ERC1967Proxy(address(registryImpl2), initData2);
+        MoleculeOclDidRegistry didRegistry2 = MoleculeOclDidRegistry(address(proxy2));
+        didRegistry2.setDerivationConfig(address(oclDerivationConfig));
+        didRegistry2.setVerifier(
+            DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(odfVerifier))
+        );
+        vm.stopPrank();
+
+        bytes memory proof = hex"ed2551900aabbcc0";
+        bytes32 proofHash = keccak256(proof);
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclId,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: "did:odf:ed25519:crosscontract",
+            requestId: keccak256("cross-registry-1"),
+            deadline: block.timestamp + 1 days
+        });
+
+        // Sign Molecule attestation against registry1's domain-bound requestHash
+        bytes32 registry1DomainSep = keccak256(
+            abi.encode(
+                DID_REGISTRY_EIP712_DOMAIN_TYPEHASH,
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME)),
+                keccak256(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION)),
+                block.chainid,
+                address(didRegistry)
+            )
+        );
+        bytes32 structHash = _hashRequest(req);
+        bytes32 requestHashForRegistry1 = keccak256(abi.encodePacked("\x19\x01", registry1DomainSep, structHash));
+
+        bytes memory kamuSig = _signKamu(proofHash);
+        bytes memory moleculeSig = _signMolecule(requestHashForRegistry1, proofHash);
+        IMoleculeOclDidRegistry.LinkDidAttestation[] memory attestations = _buildAttestations(kamuSig, moleculeSig);
+
+        // Submit to registry2 — should fail because requestHash differs
+        vm.expectRevert();
+        vm.prank(relayer);
+        didRegistry2.linkDid(req, proof, attestations);
+    }
+
+    function test_LinkDid_KamuAttestationUnaffectedByDomainChange() public {
+        vm.prank(user);
+        (address account,) = onChainLabFactory.mintAndCreateAccount(user);
+        bytes32 oclId = OnChainLab(payable(account)).oclId();
+
+        bytes memory proof = hex"ed2551900aabbcc0";
+        bytes32 proofHash = keccak256(proof);
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclId,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: "did:odf:ed25519:kamuindependent",
+            requestId: keccak256("kamu-domain-test"),
+            deadline: block.timestamp + 1 days
+        });
+
+        // Kamu signs proofHash — completely independent of requestHash and domain
+        bytes memory kamuSig = _signKamu(proofHash);
+
+        // Molecule signs with the correct domain-bound requestHash
+        bytes32 requestHash = _domainBoundHash(_hashRequest(req));
+        bytes memory moleculeSig = _signMolecule(requestHash, proofHash);
+
+        IMoleculeOclDidRegistry.LinkDidAttestation[] memory attestations = _buildAttestations(kamuSig, moleculeSig);
+
+        // Should succeed — Kamu attestation is unaffected by domain binding
+        vm.prank(relayer);
+        didRegistry.linkDid(req, proof, attestations);
+
+        assertEq(
+            didRegistry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            "did:odf:ed25519:kamuindependent",
+            "Kamu attestation should work with domain-bound requestHash"
+        );
     }
 }
