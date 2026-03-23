@@ -33,7 +33,13 @@ abstract contract ExecutorManager {
     function _installExecutor(IExecutor executor, bytes memory executorData) internal {
         _installExecutorWithoutInit(executor);
         if (executorData.length > 0) {
-            (bool success,) = address(executor).call(abi.encodeWithSelector(IModule.onInstall.selector, executorData)); // ignore the return value
+            (bool success, bytes memory returnData) =
+                address(executor).call(abi.encodeWithSelector(IModule.onInstall.selector, executorData));
+            if (!success) {
+                assembly {
+                    revert(add(returnData, 0x20), mload(returnData))
+                }
+            }
         } else {
             executor.onInstall(executorData);
         }
