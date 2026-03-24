@@ -186,6 +186,7 @@ contract OnChainLab is
     fallback() external payable {
         // Increment the state counter to track the number of executions performed by this account to prevent fraud.
         state++;
+        emit StateUpdated(state);
         // Use the built-in msg.sig property of the tx to get the function selector, then use it to get the selector config
         SelectorConfig memory config = _selectorConfig(msg.sig);
 
@@ -259,6 +260,7 @@ contract OnChainLab is
         if (operation != 0) revert InvalidOperation();
 
         state++;
+        emit StateUpdated(state);
 
         // In 6551, operation == 0 (Call) is equivalent to CALLTYPE_SINGLE, EXECTYPE_DEFAULT, EXEC_MODE_DEFAULT in ExecMode.
         result = ExecLib.execute(to, value, data);
@@ -282,6 +284,7 @@ contract OnChainLab is
     ///      (no operation parameter), allowing Solidity to distinguish between the two via function overloading
     function execute(address to, uint256 value, bytes calldata data) external payable onlyEntryPointOrOwner {
         state++;
+        emit StateUpdated(state);
         ExecLib.execute(to, value, data);
     }
 
@@ -294,6 +297,7 @@ contract OnChainLab is
     /// @param executionCalldata Encoded target/value/calldata per the ERC-7579 mode.
     function execute(ExecMode execMode, bytes calldata executionCalldata) external payable onlyEntryPoint {
         state++;
+        emit StateUpdated(state);
         ExecLib.execute(execMode, executionCalldata);
     }
 
@@ -303,6 +307,7 @@ contract OnChainLab is
     /// @dev Uses a low-level call to forward all available gas.
     function withdraw(address to, uint256 amount) external onlyEntryPointOrOwner {
         state++;
+        emit StateUpdated(state);
         (bool success,) = to.call{value: amount}("");
         if (!success) revert WithdrawFailed();
         emit WithdrawExecuted(to, amount);

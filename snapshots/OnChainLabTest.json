@@ -2,9 +2,9 @@
   "AccountCreation": "320593",
   "AccountCreationAndInit": "320604",
   "AccountInitialization": "12907",
-  "DirectExecute": "62397",
+  "DirectExecute": "63456",
   "OwnerCall": "4582",
   "RootValidatorCall": "3814",
   "StateCall": "5721",
-  "UserOpExecution": "120773"
+  "UserOpExecution": "121832"
 }

@@ -58,10 +58,10 @@ contract CrossChainDeterminismGuardTest is Test {
     // =========================================================================
 
     bytes32 constant PINNED_ERC7484_REGISTRY = 0x41bdf1038595738db076b8ddb3abc13750930f241098de4c4aa198212f74f131;
-    bytes32 constant PINNED_ROOT_VALIDATOR = 0x7d705273bdc957b81cb474386b5c398f0cc5b923a0ce54c0a315c048dd5dfddb;
+    bytes32 constant PINNED_ROOT_VALIDATOR = 0xce2a7f76eebf83b2106fd6b9d7f5f4b06df03e54e0ca0a58994e2cfbdf513f14;
     bytes32 constant PINNED_LAB_NFT = 0x7837e88a721e2718e07dcd6dcac5a37293877e4b136ebad90a813357e4a18f20;
-    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0xd9690a4dd56911643b810e0689ab1c354511faaf6f7b5c66c818f4db0e42954e;
-    bytes32 constant PINNED_ON_CHAIN_LAB = 0x9bc1a7a31b70b5a94888abba42396c97100891a9e6ce20d7163dd85bfc5a6f86;
+    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0x3fd5b3ec072a590393a290709810ef53ba978b7acf33a402bbbcf515fcd5666b;
+    bytes32 constant PINNED_ON_CHAIN_LAB = 0xa0d880ab91e86429c7c0ccb27b619de3da3ab757cd99b36a08acd0e53aa53399;
     bytes32 constant PINNED_ON_CHAIN_LAB_BEACON = 0xc361176ad4c0b8ba620ac5ad78795b1de72f94fb92f343cf9b9633ca2812a4ca;
     bytes32 constant PINNED_ON_CHAIN_LAB_ROUTER = 0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1;
     bytes32 constant PINNED_OCL_DERIVATION_CONFIG = 0x5e9012e89dccaf36a937e8899f8f8e20e48e136d50c7556854f5b0d60c9b4aca;

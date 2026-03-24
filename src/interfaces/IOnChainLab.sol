@@ -21,6 +21,9 @@ interface IOnChainLab {
     /// @notice Emitted when the root validator is updated.
     event RootValidatorUpdated(ValidationId rootValidator);
 
+    /// @notice Emitted when the account state counter is incremented.
+    event StateUpdated(uint256 newState);
+
     // ============================================================================
     // ERRORS
     // ============================================================================
