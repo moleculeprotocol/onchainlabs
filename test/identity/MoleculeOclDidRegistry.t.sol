@@ -1133,4 +1133,125 @@ contract MoleculeOclDidRegistryTest is Test {
         uint256 gasUsed = vm.stopSnapshotGas("MoleculeOclDidRegistry_ReusedRequestIdRevert");
         gasUsed;
     }
+
+    // ============================================================================
+    // TEMPORAL & ROTATION EDGE CASES
+    // ============================================================================
+
+    /// @notice Verifies that getActiveDid returns the linked DID even after the original deadline has passed.
+    /// @dev Confirms the design: deadline only gates linking, not reads. Once linked, a DID is active indefinitely.
+    function test_GetActiveDid_RemainsActive_AfterDeadlinePasses() public {
+        bytes32 oclId = _validOclId(300);
+        string memory did = "did:odf:ed25519:temporal-active-after-deadline";
+        uint256 deadline = 1 hours;
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory req =
+            _buildAccountRequest(oclId, did, keccak256("temporal-active-req-1"), deadline);
+
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        // Warp forward 1 year — far past the original deadline.
+        vm.warp(block.timestamp + 365 days);
+
+        string memory activeDid = registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
+        assertEq(keccak256(bytes(activeDid)), keccak256(bytes(did)), "DID should remain active after deadline passes");
+    }
+
+    /// @notice Verifies that linkDid succeeds at the exact deadline boundary (deadline == block.timestamp).
+    /// @dev The check is `req.deadline < block.timestamp`, so equal should NOT revert.
+    function test_LinkDid_SucceedsAtExactDeadline() public {
+        bytes32 oclId = _validOclId(301);
+        string memory did = "did:odf:ed25519:exact-deadline-boundary";
+
+        // Set deadline to exactly block.timestamp.
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclId,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: did,
+            requestId: keccak256("exact-deadline-req-1"),
+            deadline: block.timestamp
+        });
+
+        // Should succeed because deadline == block.timestamp is NOT less than block.timestamp.
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+        string memory activeDid = registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
+        assertEq(keccak256(bytes(activeDid)), keccak256(bytes(did)), "DID should be linked at exact deadline");
+    }
+
+    /// @notice Verifies that linkDid reverts when deadline is one second in the past.
+    function test_RevertWhen_LinkDid_OneSecondPastDeadline() public {
+        bytes32 oclId = _validOclId(302);
+        string memory did = "did:odf:ed25519:past-deadline";
+
+        // Set deadline to block.timestamp - 1 (expired).
+        IMoleculeOclDidRegistry.LinkDidRequest memory req = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclId,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: did,
+            requestId: keccak256("past-deadline-req-1"),
+            deadline: block.timestamp - 1
+        });
+
+        vm.expectRevert(
+            abi.encodeWithSelector(MoleculeOclDidRegistry.RequestExpired.selector, block.timestamp - 1, block.timestamp)
+        );
+        vm.prank(relayer);
+        registry.linkDid(req, _emptyProof(), _emptyAttestations());
+    }
+
+    /// @notice Verifies that re-linking a previously active DID increments the version correctly.
+    /// @dev Links DID-A (v1) -> DID-B (v2) -> DID-A again (v2).
+    function test_LinkDid_ReactivatePreviousDid_IncrementsVersion() public {
+        bytes32 oclId = _validOclId(303);
+        string memory didA = "did:odf:ed25519:rotation-a";
+        string memory didB = "did:odf:ed25519:rotation-b";
+
+        // Link DID-A (v1)
+        IMoleculeOclDidRegistry.LinkDidRequest memory req1 =
+            _buildAccountRequest(oclId, didA, keccak256("rotation-req-1"), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(req1, _emptyProof(), _emptyAttestations());
+
+        bytes32 didAHash = keccak256(bytes(didA));
+        (,, uint64 version1,,,,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didAHash);
+        assertEq(version1, 1, "DID-A should be version 1");
+
+        // Link DID-B (v2) — deactivates DID-A
+        IMoleculeOclDidRegistry.LinkDidRequest memory req2 =
+            _buildAccountRequest(oclId, didB, keccak256("rotation-req-2"), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(req2, _emptyProof(), _emptyAttestations());
+
+        bytes32 didBHash = keccak256(bytes(didB));
+        (,, uint64 version2,,,,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didBHash);
+        assertEq(version2, 2, "DID-B should be version 2");
+
+        // Re-link DID-A (v3) — creates a new record for DID-A with version 3
+        IMoleculeOclDidRegistry.LinkDidRequest memory req3 =
+            _buildAccountRequest(oclId, didA, keccak256("rotation-req-3"), 1 days);
+        vm.prank(relayer);
+        registry.linkDid(req3, _emptyProof(), _emptyAttestations());
+
+        // DID-A is re-activated: its per-hash version was 1, now incremented to 2.
+        // Note: version is tracked per DID hash, not globally. DID-B got global v2, but DID-A's own version advances from 1 to 2.
+        (,, uint64 version3,,,,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didAHash);
+        assertEq(version3, 2, "Re-linked DID-A should be version 2 (per-hash version incremented from 1)");
+
+        // DID-B should be deactivated.
+        (, bool bActive,,,,,) =
+            registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didBHash);
+        assertFalse(bActive, "DID-B should be deactivated after DID-A re-link");
+
+        // getActiveDid should return DID-A.
+        string memory activeDid = registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
+        assertEq(keccak256(bytes(activeDid)), keccak256(bytes(didA)), "Active DID should be DID-A");
+    }
 }
