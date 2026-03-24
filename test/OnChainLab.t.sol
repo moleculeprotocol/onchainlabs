@@ -15,6 +15,8 @@ import {MockCallContract} from "./mock/MockCallContract.sol";
 import {UpgradeableBeacon} from "@openzeppelin-contracts-5.6.0/proxy/beacon/UpgradeableBeacon.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
+import {ExecMode, CallType} from "src/types/Types.sol";
+import {ExecLib} from "src/utils/ExecLib.sol";
 
 contract OnChainLabTest is OnChainLabTestBase {
     function setUp() public override {
@@ -324,5 +326,36 @@ contract OnChainLabTest is OnChainLabTestBase {
         vm.stopPrank();
 
         assertTrue(mockCallContract.switchIsOn(), "Switch should be flipped");
+    }
+
+    // ============================================================================
+    // UNSUPPORTED CALLTYPE REVERT TESTS
+    // ============================================================================
+
+    /// @notice Executing via the EntryPoint-facing execute(ExecMode, bytes) with an unsupported CallType must revert.
+    /// @dev Prevents a silent no-op: otherwise the UserOp would succeed (gas paid, nonce consumed) while doing nothing.
+    ///      We prank as the EntryPoint to bypass the onlyEntryPoint modifier and test the ExecLib guard directly.
+    function test_RevertWhen_ExecuteWithUnsupportedCallType() public {
+        vm.startPrank(user1);
+        labNft.mint(user1);
+        vm.stopPrank();
+
+        bytes32 salt = bytes32(0);
+        address account = _createAccount(salt, 0);
+        vm.deal(account, 1 ether);
+
+        // Build an ExecMode with an unsupported CallType (0x01 = CALLTYPE_BATCH).
+        // Byte 0 encodes the CallType; all other bytes are zero (defaults).
+        ExecMode unsupportedMode = ExecMode.wrap(bytes32(uint256(0x01) << 248));
+
+        // Encode a valid single-call payload — the revert should happen before decoding it.
+        bytes memory data = ExecLib.encodeSingle(
+            address(mockCallContract), 1 wei, abi.encodeWithSelector(MockCallContract.flipSwitch.selector)
+        );
+
+        // Prank as the EntryPoint so onlyEntryPoint passes.
+        vm.prank(address(entryPoint));
+        vm.expectRevert(ExecLib.UnsupportedCallType.selector);
+        OnChainLab(payable(account)).execute(unsupportedMode, data);
     }
 }

@@ -20,6 +20,7 @@ library ExecLib {
     // ============================================================================
 
     error ExecutionFailed();
+    error UnsupportedCallType();
     error UnsupportedExecType();
 
     // ============================================================================
@@ -42,6 +43,8 @@ library ExecLib {
             } else {
                 revert UnsupportedExecType();
             }
+        } else {
+            revert UnsupportedCallType();
         }
         return returnData;
     }
