@@ -205,4 +205,59 @@ contract ERC7484RegistryTest is Test {
         vm.expectRevert(IERC7484Registry.InvalidModule.selector); // Expect invalid module error.
         registry.attest(eoa, MODULE_TYPE_EXECUTOR, 0, bytes("")); // Attest EOA with no code.
     }
+
+    // ============================================================================
+    // REGISTRY ADAPTER BRANCH COVERAGE
+    // ============================================================================
+
+    /// @notice Tests that check() reverts with AttestationNotFound when no trust config exists.
+    /// @dev A fresh account that never called trustAttesters has an empty attester list.
+    function test_RevertWhen_CheckCalledWithNoTrustConfig() public {
+        // Create a fresh account that has never called trustAttesters.
+        address freshAccount = makeAddr("freshAccount");
+
+        // Attest the module from attester1 so we know the issue isn't missing attestation.
+        vm.prank(attester1);
+        registry.attest(address(module), MODULE_TYPE_EXECUTOR, 0, bytes(""));
+
+        // check(module) from freshAccount should revert because it has no trust config.
+        vm.prank(freshAccount);
+        vm.expectRevert(IERC7484Registry.AttestationNotFound.selector);
+        registry.check(address(module));
+    }
+
+    /// @notice Tests that external check succeeds when threshold equals attesters.length and all attest.
+    function test_Check_WithExternalAttesters_ThresholdEqualsAttestersLength() public {
+        // Sort attesters.
+        address[] memory attesters = new address[](2);
+        if (attester1 < attester2) {
+            attesters[0] = attester1;
+            attesters[1] = attester2;
+        } else {
+            attesters[0] = attester2;
+            attesters[1] = attester1;
+        }
+
+        // Both attesters attest the module.
+        vm.prank(attester1);
+        registry.attest(address(module), MODULE_TYPE_EXECUTOR, 0, bytes(""));
+        vm.prank(attester2);
+        registry.attest(address(module), MODULE_TYPE_EXECUTOR, 0, bytes(""));
+
+        // Check with threshold == attesters.length (2-of-2). Should succeed.
+        registry.check(address(module), attesters, 2);
+    }
+
+    /// @notice Tests that external check reverts when threshold exceeds attesters.length.
+    function test_RevertWhen_Check_WithExternalAttesters_ThresholdExceedsAttestersLength() public {
+        address[] memory attesters = new address[](1);
+        attesters[0] = attester1;
+
+        vm.prank(attester1);
+        registry.attest(address(module), MODULE_TYPE_EXECUTOR, 0, bytes(""));
+
+        // Threshold 2 > attesters.length 1 — impossible to meet, should revert.
+        vm.expectRevert(IERC7484Registry.ThresholdNotMet.selector);
+        registry.check(address(module), attesters, 2);
+    }
 }
