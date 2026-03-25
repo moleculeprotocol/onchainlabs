@@ -37,7 +37,7 @@ contract InvalidateNonceInvariantTest is OnChainLabTestSetup {
 
     function setUp() public override {
         super.setUp();
-        initializeRootValidator();
+        createOclAccount();
         handler = new InvalidateNonceHandler(OnChainLab(payable(accountProxy)), user1);
         targetContract(address(handler));
     }

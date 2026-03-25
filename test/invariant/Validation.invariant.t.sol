@@ -145,7 +145,7 @@ contract ValidationInvariantTest is OnChainLabTestSetup {
     function setUp() public override {
         super.setUp();
         (user2, user2PrivateKey) = makeAddrAndKey("User2");
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 10 ether);
 
         handler = new ValidationHandler(

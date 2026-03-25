@@ -132,7 +132,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_InitializeSetsRootValidator() public {
-        initializeRootValidator();
+        createOclAccount();
         // Verify that the root validator is set to the correct value
         ValidationId expectedRootValidator = ValidationId.wrap(bytes21(abi.encodePacked(bytes1(0x00), rootValidator)));
         assertEq(
@@ -882,7 +882,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     ///      4. Executor can execute operations on behalf of the account without signature validation
     ///      5. Execution funds come from the account contract, not the transaction sender (account abstraction pattern)
     function test_ExecutorModuleInstallation() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR);
         _installExecutor(accountProxy);
 
@@ -930,7 +930,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies registry enforcement by expecting ThresholdNotMet on executeFromExecutor.
     function test_ExecutorExecutionRevertsWithoutAttestation() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Install the executor module without attesting it in the registry.
         _installExecutor(accountProxy); // Registers mockExecutor as an installed executor.
@@ -956,7 +956,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies revocation prevents executeFromExecutor even for installed executors.
     function test_ExecutorExecutionRevertsAfterRevocation() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Attest the executor so the initial check would pass.
         _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR); // Approve the executor in the registry.
@@ -988,7 +988,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies registry enforcement at install time for executor modules.
     function test_ExecutorInstallRevertsWhenNotApproved() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Attempt to install the executor without registry attestation.
         _installExecutorExpectFail(accountProxy); // Expect the UserOperation to fail.
@@ -998,7 +998,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies revocation blocks install-time approval checks.
     function test_ExecutorInstallRevertsAfterRevocation() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Attest then revoke the executor module.
         _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR); // Approve the executor.
@@ -1012,7 +1012,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies expiry blocks install-time approval checks.
     function test_ExecutorInstallRevertsAfterExpiry() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Compute an expiration time one block in the future.
         uint48 expirationTime = uint48(block.timestamp + 1); // Set a short-lived attestation.
@@ -1150,7 +1150,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @notice Tests fallback module installation and execution using CALLTYPE_SINGLE.
     /// @dev Verifies selector configuration is installed correctly and a UserOperation can invoke the fallback via EntryPoint.
     function test_FallbackModuleInstallationAndCall() public {
-        initializeRootValidator(); // Ensure the root validator is initialized before installing modules.
+        createOclAccount(); // Ensure the root validator is initialized before installing modules.
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE); // Install fallback with CALLTYPE_SINGLE.
 
@@ -1201,7 +1201,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @notice Tests fallback module installation and execution using CALLTYPE_DELEGATECALL.
     /// @dev Verifies selector configuration uses delegatecall and a UserOperation can invoke the fallback via EntryPoint.
     function test_FallbackModuleInstallationAndDelegatecall() public {
-        initializeRootValidator(); // Ensure the root validator is initialized before installing modules.
+        createOclAccount(); // Ensure the root validator is initialized before installing modules.
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         _installFallbackWithCallType(accountProxy, CALLTYPE_DELEGATECALL); // Install fallback with CALLTYPE_DELEGATECALL.
 
@@ -1236,7 +1236,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests selector conflict behavior when overwrite is disabled.
     function test_FallbackInstallRevertsOnSelectorConflictWhenOverwriteFalse() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
 
@@ -1268,7 +1268,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests selector replacement behavior when overwrite is enabled.
     function test_FallbackInstallOverwritesSelectorWhenOverwriteTrue() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
 
@@ -1319,7 +1319,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests overwrite path still enforces registry attestation.
     function test_FallbackInstallOverwriteRevertsWhenReplacementNotAttested() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
 
         bytes4 selector = MockFallback.fallbackFunction.selector;
@@ -1351,7 +1351,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests module lifecycle events are emitted for fallback install and uninstall.
     function test_FallbackInstallAndUninstallEmitLifecycleEvents() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         bytes4 selector = MockFallback.fallbackFunction.selector;
 
@@ -1388,7 +1388,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @notice Ensures malformed fallback context does not revert installation checks.
     /// @dev `isModuleInstalled` should return false when `additionalContext` is shorter than 4 bytes.
     function test_IsModuleInstalledFallbackReturnsFalseOnShortContext() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
 
@@ -1405,7 +1405,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies registry enforcement by expecting a failed UserOperation.
     function test_FallbackExecutionFailsWithoutAttestation() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Install the fallback module without attesting it in the registry.
         _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE); // Registers mockFallback selector.
@@ -1460,7 +1460,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies expiry invalidates registry approval for fallback execution.
     function test_FallbackExecutionFailsAfterExpiry() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Compute an expiration time one block in the future.
         uint48 expirationTime = uint48(block.timestamp + 1); // Set a short-lived attestation.
@@ -1524,7 +1524,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies registry enforcement at install time for fallback modules.
     function test_FallbackInstallRevertsWhenNotApproved() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Attempt to install the fallback without registry attestation.
         _installFallbackExpectFail(accountProxy, CALLTYPE_SINGLE); // Expect the UserOperation to fail.
@@ -1534,7 +1534,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies revocation blocks install-time approval checks.
     function test_FallbackInstallRevertsAfterRevocation() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Attest then revoke the fallback module.
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK); // Approve the fallback.
@@ -1548,7 +1548,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @dev Verifies expiry blocks install-time approval checks.
     function test_FallbackInstallRevertsAfterExpiry() public {
         // Initialize the account and root validator for module installation.
-        initializeRootValidator(); // Sets up accountProxy and installs the root validator.
+        createOclAccount(); // Sets up accountProxy and installs the root validator.
 
         // Compute an expiration time one block in the future.
         uint48 expirationTime = uint48(block.timestamp + 1); // Set a short-lived attestation.
@@ -1568,7 +1568,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     // ============================================================================
 
     function test_InvalidateNonce_UpdatesCurrentAndValidFrom_WhenCalledByOwner() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         assertEq(account.currentNonce(), uint32(1), "Initial current nonce should be 1");
@@ -1582,7 +1582,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_InvalidateNonce_UpdatesCurrentAndValidFrom_WhenCalledByEntryPoint() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(address(entryPoint));
@@ -1593,7 +1593,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_RevertWhen_InvalidateNonceCalledByUnauthorizedCaller() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
         address user2 = makeAddr("user2");
 
@@ -1603,7 +1603,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_RevertWhen_InvalidateNonceNotIncreasing() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
@@ -1619,7 +1619,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_InvalidateNonce_AllowsSequentialFloorIncrements() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
@@ -1634,7 +1634,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_InvalidateNonce_BoundaryValues() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.expectRevert(ValidationManager.InvalidNonce.selector);
@@ -1652,7 +1652,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_InvalidateNonce_AllowsMaxIncrementSizeJump() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
@@ -1663,7 +1663,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_RevertWhen_InvalidateNonceExceedsMaxIncrementSize() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.expectRevert(ValidationManager.NonceInvalidationError.selector);
@@ -1672,7 +1672,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_RevertWhen_InvalidateNonceEqualsCurrentNonce() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
         uint32 current = account.currentNonce();
 
@@ -1685,7 +1685,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_RevertWhen_InvalidateNonceLessThanCurrentNonce() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
@@ -1697,7 +1697,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function test_InvalidateNonce_MultiStepProgression() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
@@ -1719,7 +1719,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @notice Invalidation behavior impact currently validated via strict state transition checks.
     /// @dev Validator install nonce paths are internal-only today and cannot be directly exercised from tests.
     function test_InvalidateNonce_AffectsValidationInstallNoncePath() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.prank(user1);
@@ -1737,7 +1737,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function testFuzz_InvalidateNonce_MonotonicIncrease(uint32 seedA, uint32 seedB) public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         uint32 current = account.currentNonce();
@@ -1756,7 +1756,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     function testFuzz_InvalidateNonce_RevertWhen_NonIncreasing(uint32 nextNonce, uint32 firstNonce) public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         uint32 boundedFirst = uint32(bound(uint256(firstNonce), 1, uint256(account.currentNonce() + 1)));
@@ -1775,7 +1775,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests that uninstallModule is restricted to EntryPoint.
     function test_RevertWhen_UninstallModuleCalledByNonEntryPoint() public {
-        initializeRootValidator();
+        createOclAccount();
 
         vm.expectRevert(IOnChainLab.InvalidCaller.selector);
         vm.prank(user1);
@@ -1784,7 +1784,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests that uninstallModule reverts for unsupported module types.
     function test_RevertWhen_UninstallModuleInvalidType() public {
-        initializeRootValidator();
+        createOclAccount();
 
         vm.expectRevert(IOnChainLab.InvalidModuleType.selector);
         vm.prank(address(entryPoint));
@@ -1793,7 +1793,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests executor uninstall path clears installed flag and calls module onUninstall.
     function test_UninstallModuleExecutor_ClearsInstallState() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR);
         _installExecutor(accountProxy);
 
@@ -1817,7 +1817,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests fallback uninstall clears selector configuration.
     function test_UninstallModuleFallback_ClearsSelectorConfig() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
 
@@ -1858,7 +1858,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests fallback uninstall reverts when selector is not installed.
     function test_RevertWhen_UninstallFallbackUnknownSelector() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
 
         vm.expectRevert(IOnChainLab.InvalidSelector.selector);
@@ -1873,7 +1873,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests fallback uninstall reverts when selector is owned by a different module.
     function test_RevertWhen_UninstallFallbackWrongModule() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
         _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
@@ -1890,7 +1890,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests delegatecall fallback uninstall skips module callback while clearing selector config.
     function test_UninstallFallbackDelegatecallSkipsOnUninstallCallback() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         _installFallbackWithCallType(accountProxy, CALLTYPE_DELEGATECALL);
 
@@ -1923,7 +1923,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
     /// @notice Tests fallback uninstall reverts when deInitData is shorter than a selector.
     function test_RevertWhen_UninstallFallbackDeInitDataTooShort() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
         _installFallbackWithCallType(accountProxy, CALLTYPE_SINGLE);
 

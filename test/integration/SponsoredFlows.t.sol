@@ -104,7 +104,7 @@ contract SponsoredFlowsTest is OnChainLabTestSetup {
     ///      Account has zero ETH — paymaster covers all gas.
     function test_SponsoredCreateAccount_ViaPaymaster() public {
         // Create account with zero ETH.
-        initializeRootValidator();
+        createOclAccount();
         // Account has no ETH and no EntryPoint deposit.
         assertEq(accountProxy.balance, 0, "Account should have zero ETH");
         assertEq(entryPoint.balanceOf(payable(accountProxy)), 0, "Account should have zero EP deposit");
@@ -129,7 +129,7 @@ contract SponsoredFlowsTest is OnChainLabTestSetup {
     /// @notice Sponsored DID linking via paymaster — account calls didRegistry.linkDid through execute.
     /// @dev Account has zero ETH. Paymaster sponsors gas. The DID is linked via the account's execute.
     function test_SponsoredLinkDid_ViaPaymaster() public {
-        initializeRootValidator();
+        createOclAccount();
 
         // Grant RELAYER_ROLE to the account so it can call linkDid.
         bytes32 relayerRole = didRegistry.RELAYER_ROLE();

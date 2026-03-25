@@ -85,7 +85,7 @@ contract PaymasterTest is OnChainLabTestSetup {
     /// @notice Validates that a UserOp with a funded paymaster succeeds.
     /// @dev The account has NO EntryPoint deposit — the paymaster sponsors all gas.
     function test_ValidateUserOp_WithPaymaster_Succeeds() public {
-        initializeRootValidator();
+        createOclAccount();
         // Do NOT deposit for the account — paymaster pays.
 
         // Fund the paymaster's EntryPoint deposit.
@@ -121,7 +121,7 @@ contract PaymasterTest is OnChainLabTestSetup {
     /// @notice Verifies signature validation works correctly when paymasterAndData changes the userOpHash.
     /// @dev The userOpHash from EntryPoint includes paymasterAndData. Signing that hash must succeed.
     function test_ValidateUserOp_WithPaymaster_SignatureStillValid() public {
-        initializeRootValidator();
+        createOclAccount();
 
         vm.deal(address(mockPaymaster), 2 ether);
         mockPaymaster.deposit{value: 2 ether}();
@@ -157,7 +157,7 @@ contract PaymasterTest is OnChainLabTestSetup {
 
     /// @notice Verifies that a paymaster-sponsored UserOp can execute state-changing calls.
     function test_ValidateUserOp_WithPaymaster_ExecuteSucceeds() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether); // Account needs ETH for the flipSwitch value transfer.
 
         vm.deal(address(mockPaymaster), 2 ether);
@@ -181,7 +181,7 @@ contract PaymasterTest is OnChainLabTestSetup {
 
     /// @notice Verifies that handleOps reverts when the paymaster has insufficient EntryPoint deposit.
     function test_RevertWhen_PaymasterUnderfunded() public {
-        initializeRootValidator();
+        createOclAccount();
 
         // Do NOT deposit ETH for the paymaster.
         bytes memory callData =
@@ -205,7 +205,7 @@ contract PaymasterTest is OnChainLabTestSetup {
     /// @dev When a paymaster sponsors gas, the EntryPoint does not request funds from the account.
     ///      We verify this implicitly: the account has zero EntryPoint deposit, yet the UserOp succeeds.
     function test_ValidateUserOp_WithPaymaster_MissingAccountFundsIsZero() public {
-        initializeRootValidator();
+        createOclAccount();
         // Account has NO EntryPoint deposit.
 
         vm.deal(address(mockPaymaster), 2 ether);

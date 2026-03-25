@@ -56,11 +56,11 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 2.1 — NonceInvalidated event
+    // NonceInvalidated event
     // ========================================================================
 
     function test_InvalidateNonce_EmitsNonceInvalidated() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.expectEmit(true, true, true, true);
@@ -71,7 +71,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     function test_InvalidateNonce_EmitsWhenOnlyValidNonceFromChanges() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         // currentNonce starts at 2 (after install). Set validNonceFrom to 2 (which is <= currentNonce).
@@ -84,11 +84,11 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 2.2 — Duplicate ModuleInstalled removal verification
+    // Duplicate ModuleInstalled removal verification
     // ========================================================================
 
     function test_InstallExecutor_EmitsModuleInstalledOnce() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR);
 
         bytes memory initData = abi.encode(InstallExecutorData({executorData: bytes("")}));
@@ -114,7 +114,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     function test_InstallFallback_EmitsModuleInstalledOnce() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
 
         bytes4 sel = MockFallback.fallbackFunction.selector;
@@ -148,7 +148,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 2.3 — ERC7484Registry events
+    // ERC7484Registry events
     // ========================================================================
 
     function test_Attest_EmitsModuleAttested() public {
@@ -183,7 +183,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 2.4 — AccountProvisioned event
+    // AccountProvisioned event
     // ========================================================================
 
     function test_CreateAccount_EmitsAccountProvisioned() public {
@@ -210,7 +210,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 2.5 — DerivationConfigBound event
+    // DerivationConfigBound event
     // ========================================================================
 
     // Tested implicitly by setUp() calling setDerivationConfig. Explicit test:
@@ -248,11 +248,11 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 2.6 — WithdrawExecuted event + WithdrawFailed revert
+    // WithdrawExecuted event + WithdrawFailed revert
     // ========================================================================
 
     function test_Withdraw_EmitsWithdrawExecuted() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
         vm.deal(accountProxy, 1 ether);
 
@@ -269,7 +269,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     function test_Withdraw_RevertsOnFailedTransfer() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
         vm.deal(accountProxy, 1 ether);
 
@@ -281,11 +281,11 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 2.7 — Selector-granular fallback events
+    // Selector-granular fallback events
     // ========================================================================
 
     function test_InstallFallbackModule_EmitsFallbackSelectorInstalled() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
 
         bytes4 sel = MockFallback.fallbackFunction.selector;
@@ -320,7 +320,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     function test_UninstallFallbackModule_EmitsFallbackSelectorUninstalled() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
 
         // Install first
@@ -361,11 +361,11 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 2.8 — RootValidatorUnregistered event
+    // RootValidatorUnregistered event
     // ========================================================================
 
     function test_OnUninstall_EmitsRootValidatorUnregistered() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         vm.expectEmit(true, true, true, true);
@@ -376,7 +376,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 3.1 — Batch getters
+    // Batch getters
     // ========================================================================
 
     function test_AccountsOfTokens_ReturnsBatchResults() public {
@@ -434,7 +434,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 3.2 — ERC7484 attestation getters
+    // ERC7484 attestation getters
     // ========================================================================
 
     function test_GetAttestation_ReturnsRecord() public {
@@ -543,7 +543,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // 3.3 — Derivation config convenience getter
+    // Derivation config convenience getter
     // ========================================================================
 
     function test_GetDerivationConfigDetails_ReturnsCorrectValues() public view {

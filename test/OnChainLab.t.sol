@@ -381,7 +381,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice ERC-1271 isValidSignature with a valid ECDSA signature (fallback path)
     function test_IsValidSignature_ValidECDSAFallback() public {
-        initializeRootValidator();
+        createOclAccount();
 
         bytes32 messageHash = keccak256("coverage test message");
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, messageHash);
@@ -393,7 +393,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice ERC-1271 isValidSignature with an invalid signature returns bytes4(0)
     function test_IsValidSignature_InvalidSignatureReturnsZero() public {
-        initializeRootValidator();
+        createOclAccount();
 
         bytes32 messageHash = keccak256("coverage test message");
         (, uint256 wrongKey) = makeAddrAndKey("wrongSigner");
@@ -410,7 +410,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice isValidSigner returns selector for the NFT owner
     function test_IsValidSigner_OwnerReturnsSelector() public {
-        initializeRootValidator();
+        createOclAccount();
 
         bytes4 result = OnChainLab(payable(accountProxy)).isValidSigner(user1, "");
         assertEq(result, IERC6551Account.isValidSigner.selector, "Owner should be valid signer");
@@ -418,7 +418,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice isValidSigner returns bytes4(0) for non-owner
     function test_IsValidSigner_NonOwnerReturnsZero() public {
-        initializeRootValidator();
+        createOclAccount();
         address notOwner = makeAddr("notOwner");
 
         bytes4 result = OnChainLab(payable(accountProxy)).isValidSigner(notOwner, "");
@@ -431,7 +431,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Installing an executor whose onInstall reverts should cause the UserOp to fail
     function test_RevertWhen_ExecutorOnInstallReverts() public {
-        initializeRootValidator();
+        createOclAccount();
 
         MockRevertingExecutor revertingExecutor = new MockRevertingExecutor();
         _attestModule(address(revertingExecutor), MODULE_TYPE_EXECUTOR);
@@ -469,7 +469,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Verifies all expected interface IDs are supported
     function test_SupportsInterface_AllExpected() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         assertTrue(account.supportsInterface(type(IERC165).interfaceId), "Should support IERC165");
@@ -482,7 +482,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Verifies unsupported interface IDs return false
     function test_SupportsInterface_UnsupportedReturnsFalse() public {
-        initializeRootValidator();
+        createOclAccount();
 
         assertFalse(
             OnChainLab(payable(accountProxy)).supportsInterface(bytes4(0xdeadbeef)),
@@ -496,7 +496,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice onERC1155Received returns correct selector
     function test_OnERC1155Received_ReturnsSelector() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         bytes4 result = account.onERC1155Received(address(this), user1, 1, 100, "");
@@ -505,7 +505,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice onERC1155BatchReceived returns correct selector
     function test_OnERC1155BatchReceived_ReturnsSelector() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         uint256[] memory ids = new uint256[](2);
@@ -521,7 +521,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice safeTransferFrom with ERC-1155 to account succeeds via receiver hook
     function test_OnERC1155Received_SafeTransferFromSucceeds() public {
-        initializeRootValidator();
+        createOclAccount();
 
         MockERC1155 erc1155 = new MockERC1155();
         erc1155.mint(user1, 1, 100);
@@ -534,7 +534,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice safeBatchTransferFrom with ERC-1155 to account succeeds via batch receiver hook
     function test_OnERC1155BatchReceived_SafeBatchTransferFromSucceeds() public {
-        initializeRootValidator();
+        createOclAccount();
 
         MockERC1155 erc1155 = new MockERC1155();
         uint256[] memory ids = new uint256[](2);
@@ -558,7 +558,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice onERC721Received returns selector for a non-bound NFT
     function test_OnERC721Received_NonBoundNFT_ReturnsSelector() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         // Call with a different token contract address (not the bound LabNFT)
@@ -572,7 +572,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Valid default execution mode returns true
     function test_SupportsExecutionMode_ValidDefaultMode() public {
-        initializeRootValidator();
+        createOclAccount();
 
         ExecMode mode = ExecMode.wrap(bytes32(0));
         assertTrue(
@@ -583,7 +583,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Valid try execution mode returns true
     function test_SupportsExecutionMode_ValidTryMode() public {
-        initializeRootValidator();
+        createOclAccount();
 
         // CALLTYPE_SINGLE (0x00) at byte 0, EXECTYPE_TRY (0x01) at byte 1
         ExecMode mode = ExecMode.wrap(bytes32(uint256(0x01) << 240));
@@ -594,7 +594,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Batch call type is not supported
     function test_SupportsExecutionMode_BatchUnsupported() public {
-        initializeRootValidator();
+        createOclAccount();
 
         // CALLTYPE_BATCH (0x01) at byte 0 (most significant byte)
         ExecMode mode = ExecMode.wrap(bytes32(uint256(0x01) << 248));
@@ -605,7 +605,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Unsupported exec type returns false
     function test_SupportsExecutionMode_UnsupportedExecType() public {
-        initializeRootValidator();
+        createOclAccount();
 
         // CALLTYPE_SINGLE (0x00) at byte 0, unsupported ExecType (0x02) at byte 1
         ExecMode mode = ExecMode.wrap(bytes32(uint256(0x02) << 240));
@@ -616,7 +616,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Non-default mode selector returns false
     function test_SupportsExecutionMode_NonDefaultSelector() public {
-        initializeRootValidator();
+        createOclAccount();
 
         // Non-zero ExecModeSelector at bytes 6-9 (shift left by (32-10)*8 = 176 bits)
         ExecMode mode = ExecMode.wrap(bytes32(uint256(0xdeadbeef) << 176));
@@ -628,7 +628,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Non-zero payload returns false
     function test_SupportsExecutionMode_NonZeroPayload() public {
-        initializeRootValidator();
+        createOclAccount();
 
         // Non-zero payload in the last 22 bytes
         ExecMode mode = ExecMode.wrap(bytes32(uint256(1)));
@@ -643,7 +643,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice supportsModule returns true for executor and fallback
     function test_SupportsModule_ExecutorAndFallback() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         assertTrue(account.supportsModule(MODULE_TYPE_EXECUTOR), "Should support executor module type");
@@ -652,7 +652,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice supportsModule returns false for validator and unknown types
     function test_SupportsModule_UnsupportedTypes() public {
-        initializeRootValidator();
+        createOclAccount();
         OnChainLab account = OnChainLab(payable(accountProxy));
 
         assertFalse(account.supportsModule(MODULE_TYPE_VALIDATOR), "Should not support validator module type");
@@ -665,7 +665,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice accountId returns the expected implementation ID
     function test_AccountId_ReturnsExpectedValue() public {
-        initializeRootValidator();
+        createOclAccount();
 
         string memory id = OnChainLab(payable(accountProxy)).accountId();
         assertEq(id, "onchainlab.v0.0.1", "Account ID should match expected value");
@@ -677,7 +677,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice installModule with unsupported module type reverts
     function test_RevertWhen_InstallModule_InvalidModuleType() public {
-        initializeRootValidator();
+        createOclAccount();
 
         bytes memory installCallData = abi.encodeWithSelector(
             IERC7579Account.installModule.selector,
@@ -710,7 +710,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice executeFromExecutor with non-single call type reverts
     function test_RevertWhen_ExecuteFromExecutor_UnsupportedCallType() public {
-        initializeRootValidator();
+        createOclAccount();
         _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR);
         _installExecutor(accountProxy);
 
@@ -725,7 +725,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice isModuleInstalled returns false for unknown module type
     function test_IsModuleInstalled_UnknownTypeReturnsFalse() public {
-        initializeRootValidator();
+        createOclAccount();
 
         bool result = OnChainLab(payable(accountProxy)).isModuleInstalled(99, address(mockExecutor), "");
         assertFalse(result, "Unknown module type should return false");
@@ -733,7 +733,7 @@ contract OnChainLabTest is OnChainLabTestBase {
 
     /// @notice Calling initialize from non-factory address reverts
     function test_RevertWhen_Initialize_NonFactory() public {
-        initializeRootValidator();
+        createOclAccount();
 
         address[] memory attesters = new address[](1);
         attesters[0] = moleculeRegistryAttestor;

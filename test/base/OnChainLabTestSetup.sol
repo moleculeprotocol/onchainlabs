@@ -316,7 +316,7 @@ abstract contract OnChainLabTestSetup is Test {
 
     /// @notice Helper to mint a LabNFT, create and initialize a TBA account for user1.
     /// @dev Sets `accountProxy` to the created account address.
-    function initializeRootValidator() public {
+    function createOclAccount() public {
         vm.startPrank(user1);
         // Mint the LabNFT
         labNft.mint(user1);

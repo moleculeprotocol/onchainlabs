@@ -158,7 +158,7 @@ contract ModuleLifecycleInvariantTest is OnChainLabTestSetup {
 
     function setUp() public override {
         super.setUp();
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 10 ether);
 
         handler = new ModuleLifecycleHandler(

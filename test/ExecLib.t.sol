@@ -126,7 +126,7 @@ contract ExecLibTest is OnChainLabTestSetup {
     /// @dev Encodes ExecMode with EXECTYPE_TRY + CALLTYPE_SINGLE targeting MockRevertContract.
     ///      The UserOp must succeed and the TryExecuteUnsuccessful event must be emitted.
     function test_ExecuteTryMode_DoesNotRevert_WhenCallFails() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         ExecMode tryMode = _buildExecMode(CALLTYPE_SINGLE, EXECTYPE_TRY);
@@ -166,7 +166,7 @@ contract ExecLibTest is OnChainLabTestSetup {
 
     /// @notice EXECTYPE_TRY succeeds and mutates state when the inner call succeeds.
     function test_ExecuteTryMode_ReturnsData_WhenCallSucceeds() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         ExecMode tryMode = _buildExecMode(CALLTYPE_SINGLE, EXECTYPE_TRY);
@@ -207,7 +207,7 @@ contract ExecLibTest is OnChainLabTestSetup {
 
     /// @notice EXECTYPE_TRY via executeFromExecutor does not revert when the inner call fails.
     function test_ExecuteTryMode_ViaExecutor_DoesNotRevert_WhenCallFails() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
         _installExecutor(accountProxy);
 
@@ -238,7 +238,7 @@ contract ExecLibTest is OnChainLabTestSetup {
     /// @dev The module extracts the sender via msg.data[msg.data.length - 20:] per ERC-2771.
     ///      The extracted address must exactly equal the EntryPoint (caller of the account fallback).
     function test_Fallback2771Call_AppendsSenderCorrectly() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
         _installFallback2771Inspector(accountProxy);
 
@@ -266,7 +266,7 @@ contract ExecLibTest is OnChainLabTestSetup {
     /// @notice doFallback2771Call preserves arguments and appends the correct sender for a one-arg fallback.
     /// @dev Installs inspectWithArg(uint256) and verifies the argument is not corrupted by the sender append.
     function test_Fallback2771Call_PreservesArgs_AndAppendsSender() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         // Install inspectWithArg as a CALLTYPE_SINGLE fallback.
@@ -321,7 +321,7 @@ contract ExecLibTest is OnChainLabTestSetup {
     /// @dev Installs MockDelegatecallTarget with CALLTYPE_DELEGATECALL and calls writeSlot().
     ///      The deterministic storage slot is written in the account's storage context.
     function test_ExecuteDelegatecall_MutatesAccountStorage() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         _attestModule(address(mockDelegatecallTarget), MODULE_TYPE_FALLBACK);
@@ -362,7 +362,7 @@ contract ExecLibTest is OnChainLabTestSetup {
 
     /// @notice Delegatecall fallback bubbles revert when the module reverts.
     function test_ExecuteDelegatecall_BubblesRevert_WhenModuleReverts() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         // Install MockDelegatecallTarget.alwaysReverts as a delegatecall fallback.
@@ -397,7 +397,7 @@ contract ExecLibTest is OnChainLabTestSetup {
 
     /// @notice Executing to address(0) with zero value and empty calldata documents behavior.
     function test_Execute_ToZeroAddress_Behavior() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         // Direct owner call to execute(address(0), 0, "", 0)
@@ -410,7 +410,7 @@ contract ExecLibTest is OnChainLabTestSetup {
 
     /// @notice Executing with empty calldata and zero value succeeds without state changes on target.
     function test_Execute_EmptyCalldata_Succeeds() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         // Use an EOA address (has no code) — empty calldata + zero value = successful no-op call.
@@ -424,7 +424,7 @@ contract ExecLibTest is OnChainLabTestSetup {
 
     /// @notice Executing a call that returns large data (~10KB) succeeds.
     function test_Execute_LargeReturnData_Succeeds() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         vm.prank(user1);
@@ -448,7 +448,7 @@ contract ExecLibTest is OnChainLabTestSetup {
     ///      The onlyEntryPointOrOwner modifier should block reentrancy from the receiver
     ///      (receiver is neither owner nor EntryPoint).
     function test_Withdraw_ReentrantReceiver_Behavior() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 10 ether);
 
         MockReentrantReceiver receiver =
@@ -471,7 +471,7 @@ contract ExecLibTest is OnChainLabTestSetup {
     /// @dev MockReentrantReceiver calls execute() again in its receive().
     ///      The onlyEntryPointOrOwner modifier should block reentrancy from the receiver.
     function test_Execute_ReentrantCallback_Behavior() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 10 ether);
 
         MockReentrantReceiver receiver =

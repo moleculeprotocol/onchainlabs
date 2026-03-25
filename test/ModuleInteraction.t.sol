@@ -88,7 +88,7 @@ contract ModuleInteractionTest is OnChainLabTestSetup {
     /// @dev Installs both, exercises the executor path (call external target) and verifies
     ///      the fallback path (via EntryPoint UserOp) both work on the same account.
     function test_ExecutorAndFallback_BothWorkWhenInstalled() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         _installExecutorModule(accountProxy);
@@ -114,7 +114,7 @@ contract ModuleInteractionTest is OnChainLabTestSetup {
 
     /// @notice Tests that executor and fallback modules can be independently uninstalled.
     function test_ExecutorAndFallback_IndependentUninstall() public {
-        initializeRootValidator();
+        createOclAccount();
         vm.deal(accountProxy, 1 ether);
 
         _installExecutorModule(accountProxy);
