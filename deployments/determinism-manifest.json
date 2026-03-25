@@ -6,11 +6,11 @@
     "molecule_ocl_did_registry": "0x743321ac31edfe22047f5753a883e6db34dca00b8c15f05fc797a861dbd092c2",
     "ocl_derivation_config": "0x185945602c54b261cc26c5e3ef2553d5c93b864f5cf6d37273daddf3712332d1",
     "odf_co_attest_verifier": "0xf6d5336da5b95c0a5aec1b958449176e358e4aa39aa2681c8af77cf13f37fcb7",
-    "on_chain_lab": "0xa0d880ab91e86429c7c0ccb27b619de3da3ab757cd99b36a08acd0e53aa53399",
+    "on_chain_lab": "0x7515ca5a04c3e9c1056988c877ebbc1dc14e0872a16fd4d91290ca0c32613f19",
     "on_chain_lab_beacon": "0xc361176ad4c0b8ba620ac5ad78795b1de72f94fb92f343cf9b9633ca2812a4ca",
-    "on_chain_lab_factory": "0x3fd5b3ec072a590393a290709810ef53ba978b7acf33a402bbbcf515fcd5666b",
+    "on_chain_lab_factory": "0x4604831ee33d2111534ad05c4641d75ff0cbaff4527c76711d785fad3f0f22f4",
     "on_chain_lab_router": "0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1",
-    "root_validator": "0xce2a7f76eebf83b2106fd6b9d7f5f4b06df03e54e0ca0a58994e2cfbdf513f14"
+    "root_validator": "0xbaf2958428988c1d2e1dab21b036f42403bfab313caa6d605a047205049150f5"
   },
   "deploy_params": {
     "beacon_owner": "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8",

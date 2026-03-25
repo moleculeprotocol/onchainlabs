@@ -83,61 +83,32 @@ library ExecLib {
         }
     }
 
-    // ERC2771 provides a standard to append `msg.sender` to the calldata before calling the target. This enables the target to know the original caller even when called through a proxy or relayer.
-    // This lets the module (target) confirm that the caller is the EntryPoint contract
-    // So the last 20 bytes of the calldata are the msg.sender address.
+    /// @dev ERC-2771 fallback call: copies the full calldata, appends msg.sender (20 bytes)
+    ///      immediately after, then calls `module` with the combined payload.
+    ///      The module can extract the original caller via `msg.data[msg.data.length - 20:]`.
     function doFallback2771Call(address module) internal returns (bool success, bytes memory result) {
         assembly {
-            // Memory allocation helper function
-            // Used to update the free memory pointer to the next available memory location, which prevents overwriting other data in memory.
-            function allocate(length) -> pos {
-                // Get the current free memory pointer
-                pos := mload(0x40)
-                // Update the free memory pointer to the next available memory location
-                mstore(0x40, add(pos, length))
-            }
-
-            // Allocate space in memory for the current calldata
-            let calldataPtr := allocate(20)
-            // Copies all calldata to the new memory location
-            // `calldatacopy (memOffset, dataOffset, length)`
-            // memOffset is where in memory to copy the data to
-            // dataOffset is where in the calldata to copy from
-            // length is the number of bytes to copy
+            // Copy all calldata into memory starting at the free memory pointer.
+            let calldataPtr := mload(0x40)
             calldatacopy(calldataPtr, 0, calldatasize())
 
-            // Allocate space in memory for the msg.sender address
-            let senderPtr := allocate(20)
-            // `shl(96, caller())` shifts left by 96 bits (12 bytes) to remove padding, leaving a 20-byte address (32 bytes - 12 bytes = 20 bytes)
-            // The address is stored right aligned in a 32 byte word, with 12 bytes of padding to the left (12 bytes = 96 bits).
-            // By shifting to the left by 12 bytes, we remove the padding by making the address left-aligned in the 32 byte word (effectively moving the zeros to the right of the address).
-            // On the line above, we allocated 20 bytes of space immediately after the calldata we just copied.
-            // So now when we store the 32 byte word containing the address, it will be placed adjacent to the end of the calldata.
-            // mstore (offset, value)
-            // offset is where in memory to store the value
-            // value is the value to store
-            mstore(senderPtr, shl(96, caller()))
+            // Append msg.sender (left-aligned to 20 bytes) immediately after the calldata.
+            // shl(96, caller()) moves the 20-byte address to the high-order bytes of the 32-byte word.
+            // mstore writes 32 bytes, but the call input size (calldatasize() + 20) limits what is sent,
+            // so the trailing 12 zero bytes are never included in the call.
+            mstore(add(calldataPtr, calldatasize()), shl(96, caller()))
 
-            // Make the call to the target (module)
-            // `call(gas, to, value, inMemPtr, inSize, outMemPtr, outSize)`
-            // gas is the amount of gas to use for the call
-            // to is the address of the target
-            // value is the value to send with the call
-            // inMemPtr is the pointer to the input data
-            // inSize is the size of the input data
-            // outMemPtr is the pointer to the output data (unused)
-            // outSize is the size of the output data (unused)
+            // Advance the free memory pointer past calldata + 20-byte sender.
+            mstore(0x40, add(add(calldataPtr, calldatasize()), 20))
+
+            // Call the fallback module with the extended payload.
             success := call(gas(), module, 0, calldataPtr, add(calldatasize(), 20), 0, 0)
 
-            // Get the pointer to the next free memory location
+            // Store return data.
             result := mload(0x40)
-            // Write the length of the return data at offset 0
             mstore(result, returndatasize())
-            // Create a pointer to the start of the return data
             let outputPtr := add(result, 0x20)
-            // Copy the return data from the EVM return buffer to the output pointer
             returndatacopy(outputPtr, 0, returndatasize())
-            // Update the free memory pointer to the next available memory location to prevent overwriting the data in memory.
             mstore(0x40, add(outputPtr, returndatasize()))
         }
     }

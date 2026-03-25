@@ -234,12 +234,9 @@ contract ExecLibTest is OnChainLabTestSetup {
     // doFallback2771Call SENDER VERIFICATION
     // ============================================================================
 
-    /// @notice Documents that doFallback2771Call appends msg.sender and the fallback module can read it.
-    /// @dev Installs MockFallback2771Inspector as a CALLTYPE_SINGLE fallback, calls via EntryPoint UserOp.
-    ///      The inspector records the last 20 bytes of msg.data. Due to the assembly allocate(20) pattern
-    ///      in doFallback2771Call, the sender is placed at a fixed offset rather than immediately after
-    ///      the calldata, which means the extracted last-20-bytes may not match the full EntryPoint address
-    ///      for calldata shorter than 20 bytes. This test documents the observed behavior.
+    /// @notice doFallback2771Call appends msg.sender as the last 20 bytes for a zero-arg fallback.
+    /// @dev The module extracts the sender via msg.data[msg.data.length - 20:] per ERC-2771.
+    ///      The extracted address must exactly equal the EntryPoint (caller of the account fallback).
     function test_Fallback2771Call_AppendsSenderCorrectly() public {
         initializeRootValidator();
         vm.deal(accountProxy, 1 ether);
@@ -250,14 +247,12 @@ contract ExecLibTest is OnChainLabTestSetup {
         bytes32 userOpHash = _submitUserOp(accountProxy, callData);
         _assertUserOpSucceeded(userOpHash);
 
-        // Verify the module was called and recorded a sender.
+        // The appended sender must be the EntryPoint (it called the account's fallback).
         address recordedSender = mockFallback2771Inspector.lastRecordedSender();
-        assertTrue(recordedSender != address(0), "Fallback module should record a non-zero sender");
+        assertEq(recordedSender, address(entryPoint), "Appended sender must equal EntryPoint address");
 
-        // Verify the full calldata was received (selector + uninitialized gap + partial sender).
+        // Module receives selector (4 bytes) + appended sender (20 bytes) = 24 bytes.
         bytes memory recorded = mockFallback2771Inspector.lastRecordedCalldata();
-        // The module receives calldatasize() + 20 bytes from the account's doFallback2771Call.
-        // For a 4-byte selector: module msg.data = 4 (selector) + 20 (appended) = 24 bytes.
         assertEq(recorded.length, 24, "Module should receive selector + 20 appended bytes");
 
         // Verify the selector prefix is intact.
@@ -266,6 +261,56 @@ contract ExecLibTest is OnChainLabTestSetup {
             receivedSelector := mload(add(recorded, 32))
         }
         assertEq(receivedSelector, MockFallback2771Inspector.inspect.selector, "Selector prefix should be intact");
+    }
+
+    /// @notice doFallback2771Call preserves arguments and appends the correct sender for a one-arg fallback.
+    /// @dev Installs inspectWithArg(uint256) and verifies the argument is not corrupted by the sender append.
+    function test_Fallback2771Call_PreservesArgs_AndAppendsSender() public {
+        initializeRootValidator();
+        vm.deal(accountProxy, 1 ether);
+
+        // Install inspectWithArg as a CALLTYPE_SINGLE fallback.
+        _attestModule(address(mockFallback2771Inspector), MODULE_TYPE_FALLBACK);
+        bytes memory initData = abi.encode(
+            InstallFallbackData({
+                selector: MockFallback2771Inspector.inspectWithArg.selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: false,
+                selectorData: abi.encodePacked("inspectorArgData")
+            })
+        );
+        bytes memory installCallData = abi.encodeWithSelector(
+            bytes4(keccak256("installModule(uint256,address,bytes)")),
+            MODULE_TYPE_FALLBACK,
+            address(mockFallback2771Inspector),
+            initData
+        );
+        bytes32 installHash = _submitUserOp(accountProxy, installCallData);
+        _assertUserOpSucceeded(installHash);
+
+        // Call inspectWithArg(0xDEAD) on the account — dispatched as 2771 call to the inspector.
+        uint256 testValue = 0xDEAD;
+        bytes memory execCallData = abi.encodeWithSelector(MockFallback2771Inspector.inspectWithArg.selector, testValue);
+        bytes32 execHash = _submitUserOp(accountProxy, execCallData);
+        _assertUserOpSucceeded(execHash);
+
+        // Argument must survive the 2771 append without corruption.
+        assertEq(mockFallback2771Inspector.lastRecordedArg(), testValue, "Argument must not be corrupted");
+
+        // Appended sender must be the EntryPoint.
+        assertEq(
+            mockFallback2771Inspector.lastRecordedSender(),
+            address(entryPoint),
+            "Appended sender must equal EntryPoint address"
+        );
+
+        // Module receives selector (4) + uint256 (32) + sender (20) = 56 bytes.
+        assertEq(
+            mockFallback2771Inspector.lastRecordedCalldata().length,
+            56,
+            "Module should receive selector + arg + 20 appended bytes"
+        );
     }
 
     // ============================================================================
