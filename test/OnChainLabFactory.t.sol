@@ -160,4 +160,70 @@ contract OnChainLabFactoryTest is Test {
 
         assertEq(address(factory.derivationConfig()), address(config), "derivation config must be set");
     }
+
+    /// @notice setDerivationConfig reverts when config's factory pointer doesn't match the calling factory.
+    function test_RevertWhen_SetDerivationConfig_FactoryMismatch() public {
+        vm.startPrank(deployer);
+        OnChainLabFactory freshFactory = new OnChainLabFactory(
+            address(erc6551Registry),
+            address(erc7484Registry),
+            address(labNft),
+            moleculeAttestor,
+            address(entryPoint),
+            address(rootValidator),
+            deployer,
+            deployer
+        );
+
+        // Create a config that points to a DIFFERENT factory (deployer instead of freshFactory)
+        OclDerivationConfig badConfig =
+            new OclDerivationConfig(address(erc6551Registry), freshFactory.ROUTER(), address(labNft), deployer);
+        // Set the factory pointer to deployer (not freshFactory)
+        badConfig.setFactory(deployer);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IOnChainLabFactory.FactoryNotAuthorizedByDerivationConfig.selector,
+                deployer, // config says this factory
+                address(freshFactory) // but we're calling from this factory
+            )
+        );
+        freshFactory.setDerivationConfig(address(badConfig));
+        vm.stopPrank();
+    }
+
+    /// @notice setDerivationConfig reverts when LabNFT's config pointer doesn't match the provided config.
+    function test_RevertWhen_SetDerivationConfig_LabNftPointerMismatch() public {
+        vm.startPrank(deployer);
+        OnChainLabFactory freshFactory = new OnChainLabFactory(
+            address(erc6551Registry),
+            address(erc7484Registry),
+            address(labNft),
+            moleculeAttestor,
+            address(entryPoint),
+            address(rootValidator),
+            deployer,
+            deployer
+        );
+
+        // Create a config that correctly points to freshFactory
+        OclDerivationConfig newConfig =
+            new OclDerivationConfig(address(erc6551Registry), freshFactory.ROUTER(), address(labNft), deployer);
+        newConfig.setFactory(address(freshFactory));
+
+        // labNft.derivationConfig() is either zero or points to a different config.
+        // We don't call labNft.setDerivationConfig(address(newConfig)), so it won't match.
+        // The LabNFT's config is zero at this point (fresh setUp), so we need to set it to something else first.
+        // Actually, labNft.setDerivationConfig can only be called once — and it hasn't been called in this test's setUp.
+        // So labNft.derivationConfig() == address(0) which != address(newConfig).
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IOnChainLabFactory.DerivationConfigLabNftPointerMismatch.selector,
+                address(newConfig),
+                address(0) // labNft's derivation config is not set
+            )
+        );
+        freshFactory.setDerivationConfig(address(newConfig));
+        vm.stopPrank();
+    }
 }

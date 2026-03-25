@@ -10,13 +10,29 @@ pragma solidity ^0.8.33;
 
 import {OnChainLabTestBase} from "test/base/OnChainLabTestBase.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
+import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
+import {IERC6551Account} from "src/interfaces/IERC6551Account.sol";
+import {IERC6551Executable} from "src/interfaces/IERC6551Executable.sol";
+import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
+import {IAccount as ERC4337Account} from "src/interfaces/IERC4337Account.sol";
+import {IERC165} from "@openzeppelin-contracts-5.6.0/interfaces/IERC165.sol";
+import {IERC1271} from "@openzeppelin-contracts-5.6.0/interfaces/IERC1271.sol";
 import {MockUpgradedOnChainLab} from "./mock/MockUpgradedOnChainLab.sol";
 import {MockCallContract} from "./mock/MockCallContract.sol";
+import {MockRevertingExecutor} from "./mock/MockRevertingExecutor.sol";
+import {MockERC1155} from "./mock/MockERC1155.sol";
 import {UpgradeableBeacon} from "@openzeppelin-contracts-5.6.0/proxy/beacon/UpgradeableBeacon.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {ExecMode, CallType} from "src/types/Types.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
+import {
+    ERC1271_MAGICVALUE,
+    MODULE_TYPE_EXECUTOR,
+    MODULE_TYPE_FALLBACK,
+    MODULE_TYPE_VALIDATOR
+} from "src/types/Constants.sol";
+import {InstallExecutorData} from "src/types/Structs.sol";
 
 contract OnChainLabTest is OnChainLabTestBase {
     function setUp() public override {
@@ -357,5 +373,373 @@ contract OnChainLabTest is OnChainLabTestBase {
         vm.prank(address(entryPoint));
         vm.expectRevert(ExecLib.UnsupportedCallType.selector);
         OnChainLab(payable(account)).execute(unsupportedMode, data);
+    }
+
+    // ============================================================================
+    // ERC-1271 SIGNATURE VALIDATION
+    // ============================================================================
+
+    /// @notice ERC-1271 isValidSignature with a valid ECDSA signature (fallback path)
+    function test_IsValidSignature_ValidECDSAFallback() public {
+        initializeRootValidator();
+
+        bytes32 messageHash = keccak256("coverage test message");
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, messageHash);
+        bytes memory signature = abi.encodePacked(r, s, v);
+
+        bytes4 result = OnChainLab(payable(accountProxy)).isValidSignature(messageHash, signature);
+        assertEq(result, IERC1271.isValidSignature.selector, "Valid ECDSA signature should return magic value");
+    }
+
+    /// @notice ERC-1271 isValidSignature with an invalid signature returns bytes4(0)
+    function test_IsValidSignature_InvalidSignatureReturnsZero() public {
+        initializeRootValidator();
+
+        bytes32 messageHash = keccak256("coverage test message");
+        (, uint256 wrongKey) = makeAddrAndKey("wrongSigner");
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(wrongKey, messageHash);
+        bytes memory signature = abi.encodePacked(r, s, v);
+
+        bytes4 result = OnChainLab(payable(accountProxy)).isValidSignature(messageHash, signature);
+        assertEq(result, bytes4(0), "Invalid signature should return bytes4(0)");
+    }
+
+    // ============================================================================
+    // ERC-6551 SIGNER VALIDATION
+    // ============================================================================
+
+    /// @notice isValidSigner returns selector for the NFT owner
+    function test_IsValidSigner_OwnerReturnsSelector() public {
+        initializeRootValidator();
+
+        bytes4 result = OnChainLab(payable(accountProxy)).isValidSigner(user1, "");
+        assertEq(result, IERC6551Account.isValidSigner.selector, "Owner should be valid signer");
+    }
+
+    /// @notice isValidSigner returns bytes4(0) for non-owner
+    function test_IsValidSigner_NonOwnerReturnsZero() public {
+        initializeRootValidator();
+        address notOwner = makeAddr("notOwner");
+
+        bytes4 result = OnChainLab(payable(accountProxy)).isValidSigner(notOwner, "");
+        assertEq(result, bytes4(0), "Non-owner should not be valid signer");
+    }
+
+    // ============================================================================
+    // EXECUTOR REVERT PROPAGATION
+    // ============================================================================
+
+    /// @notice Installing an executor whose onInstall reverts should cause the UserOp to fail
+    function test_RevertWhen_ExecutorOnInstallReverts() public {
+        initializeRootValidator();
+
+        MockRevertingExecutor revertingExecutor = new MockRevertingExecutor();
+        _attestModule(address(revertingExecutor), MODULE_TYPE_EXECUTOR);
+
+        bytes memory initData = abi.encode(InstallExecutorData({executorData: abi.encodePacked("trigger revert")}));
+        bytes memory installCallData = abi.encodeWithSelector(
+            IERC7579Account.installModule.selector, MODULE_TYPE_EXECUTOR, address(revertingExecutor), initData
+        );
+
+        bytes32 accountGasLimits = bytes32((uint256(1500000) << 128) | uint256(1000000));
+        bytes32 gasFees = bytes32((uint256(1e9) << 128) | uint256(20e9));
+        uint256 nonce = entryPoint.getNonce(payable(accountProxy), 0);
+        PackedUserOperation memory userOp =
+            _createUserOp(accountProxy, nonce, installCallData, accountGasLimits, gasFees);
+        bytes32 userOpHash = entryPoint.getUserOpHash(userOp);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, userOpHash);
+        userOp.signature = abi.encodePacked(r, s, v);
+
+        PackedUserOperation[] memory ops = new PackedUserOperation[](1);
+        ops[0] = userOp;
+
+        vm.recordLogs();
+        vm.startPrank(bundler);
+        vm.deal(bundler, 1 ether);
+        entryPoint.depositTo{value: 1 ether}(payable(accountProxy));
+        entryPoint.handleOps(ops, payable(deployer));
+        vm.stopPrank();
+
+        _assertUserOpFailed(userOpHash);
+    }
+
+    // ============================================================================
+    // ERC-165 INTERFACE SUPPORT
+    // ============================================================================
+
+    /// @notice Verifies all expected interface IDs are supported
+    function test_SupportsInterface_AllExpected() public {
+        initializeRootValidator();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+
+        assertTrue(account.supportsInterface(type(IERC165).interfaceId), "Should support IERC165");
+        assertTrue(account.supportsInterface(type(IERC6551Account).interfaceId), "Should support IERC6551Account");
+        assertTrue(account.supportsInterface(type(IERC6551Executable).interfaceId), "Should support IERC6551Executable");
+        assertTrue(account.supportsInterface(type(IERC7579Account).interfaceId), "Should support IERC7579Account");
+        assertTrue(account.supportsInterface(type(ERC4337Account).interfaceId), "Should support ERC4337Account");
+        assertTrue(account.supportsInterface(type(IERC1271).interfaceId), "Should support IERC1271");
+    }
+
+    /// @notice Verifies unsupported interface IDs return false
+    function test_SupportsInterface_UnsupportedReturnsFalse() public {
+        initializeRootValidator();
+
+        assertFalse(
+            OnChainLab(payable(accountProxy)).supportsInterface(bytes4(0xdeadbeef)),
+            "Random interface should not be supported"
+        );
+    }
+
+    // ============================================================================
+    // ERC-1155 RECEIVER HOOKS
+    // ============================================================================
+
+    /// @notice onERC1155Received returns correct selector
+    function test_OnERC1155Received_ReturnsSelector() public {
+        initializeRootValidator();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+
+        bytes4 result = account.onERC1155Received(address(this), user1, 1, 100, "");
+        assertEq(result, account.onERC1155Received.selector, "Should return onERC1155Received selector");
+    }
+
+    /// @notice onERC1155BatchReceived returns correct selector
+    function test_OnERC1155BatchReceived_ReturnsSelector() public {
+        initializeRootValidator();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+
+        uint256[] memory ids = new uint256[](2);
+        ids[0] = 1;
+        ids[1] = 2;
+        uint256[] memory amounts = new uint256[](2);
+        amounts[0] = 10;
+        amounts[1] = 20;
+
+        bytes4 result = account.onERC1155BatchReceived(address(this), user1, ids, amounts, "");
+        assertEq(result, account.onERC1155BatchReceived.selector, "Should return onERC1155BatchReceived selector");
+    }
+
+    /// @notice safeTransferFrom with ERC-1155 to account succeeds via receiver hook
+    function test_OnERC1155Received_SafeTransferFromSucceeds() public {
+        initializeRootValidator();
+
+        MockERC1155 erc1155 = new MockERC1155();
+        erc1155.mint(user1, 1, 100);
+
+        vm.prank(user1);
+        erc1155.safeTransferFrom(user1, accountProxy, 1, 50, "");
+
+        assertEq(erc1155.balanceOf(accountProxy, 1), 50, "Account should hold ERC-1155 tokens");
+    }
+
+    /// @notice safeBatchTransferFrom with ERC-1155 to account succeeds via batch receiver hook
+    function test_OnERC1155BatchReceived_SafeBatchTransferFromSucceeds() public {
+        initializeRootValidator();
+
+        MockERC1155 erc1155 = new MockERC1155();
+        uint256[] memory ids = new uint256[](2);
+        ids[0] = 1;
+        ids[1] = 2;
+        uint256[] memory amounts = new uint256[](2);
+        amounts[0] = 10;
+        amounts[1] = 20;
+        erc1155.mintBatch(user1, ids, amounts);
+
+        vm.prank(user1);
+        erc1155.safeBatchTransferFrom(user1, accountProxy, ids, amounts, "");
+
+        assertEq(erc1155.balanceOf(accountProxy, 1), 10, "Account should hold token id 1");
+        assertEq(erc1155.balanceOf(accountProxy, 2), 20, "Account should hold token id 2");
+    }
+
+    // ============================================================================
+    // ERC-721 RECEIVER — HAPPY PATH
+    // ============================================================================
+
+    /// @notice onERC721Received returns selector for a non-bound NFT
+    function test_OnERC721Received_NonBoundNFT_ReturnsSelector() public {
+        initializeRootValidator();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+
+        // Call with a different token contract address (not the bound LabNFT)
+        bytes4 result = account.onERC721Received(address(this), user1, 999, "");
+        assertEq(result, account.onERC721Received.selector, "Should return onERC721Received selector for non-bound NFT");
+    }
+
+    // ============================================================================
+    // ERC-7579 supportsExecutionMode
+    // ============================================================================
+
+    /// @notice Valid default execution mode returns true
+    function test_SupportsExecutionMode_ValidDefaultMode() public {
+        initializeRootValidator();
+
+        ExecMode mode = ExecMode.wrap(bytes32(0));
+        assertTrue(
+            OnChainLab(payable(accountProxy)).supportsExecutionMode(mode),
+            "Default single exec mode should be supported"
+        );
+    }
+
+    /// @notice Valid try execution mode returns true
+    function test_SupportsExecutionMode_ValidTryMode() public {
+        initializeRootValidator();
+
+        // CALLTYPE_SINGLE (0x00) at byte 0, EXECTYPE_TRY (0x01) at byte 1
+        ExecMode mode = ExecMode.wrap(bytes32(uint256(0x01) << 240));
+        assertTrue(
+            OnChainLab(payable(accountProxy)).supportsExecutionMode(mode), "Single try exec mode should be supported"
+        );
+    }
+
+    /// @notice Batch call type is not supported
+    function test_SupportsExecutionMode_BatchUnsupported() public {
+        initializeRootValidator();
+
+        // CALLTYPE_BATCH (0x01) at byte 0 (most significant byte)
+        ExecMode mode = ExecMode.wrap(bytes32(uint256(0x01) << 248));
+        assertFalse(
+            OnChainLab(payable(accountProxy)).supportsExecutionMode(mode), "Batch call type should not be supported"
+        );
+    }
+
+    /// @notice Unsupported exec type returns false
+    function test_SupportsExecutionMode_UnsupportedExecType() public {
+        initializeRootValidator();
+
+        // CALLTYPE_SINGLE (0x00) at byte 0, unsupported ExecType (0x02) at byte 1
+        ExecMode mode = ExecMode.wrap(bytes32(uint256(0x02) << 240));
+        assertFalse(
+            OnChainLab(payable(accountProxy)).supportsExecutionMode(mode), "Unsupported exec type should return false"
+        );
+    }
+
+    /// @notice Non-default mode selector returns false
+    function test_SupportsExecutionMode_NonDefaultSelector() public {
+        initializeRootValidator();
+
+        // Non-zero ExecModeSelector at bytes 6-9 (shift left by (32-10)*8 = 176 bits)
+        ExecMode mode = ExecMode.wrap(bytes32(uint256(0xdeadbeef) << 176));
+        assertFalse(
+            OnChainLab(payable(accountProxy)).supportsExecutionMode(mode),
+            "Non-default mode selector should return false"
+        );
+    }
+
+    /// @notice Non-zero payload returns false
+    function test_SupportsExecutionMode_NonZeroPayload() public {
+        initializeRootValidator();
+
+        // Non-zero payload in the last 22 bytes
+        ExecMode mode = ExecMode.wrap(bytes32(uint256(1)));
+        assertFalse(
+            OnChainLab(payable(accountProxy)).supportsExecutionMode(mode), "Non-zero payload should return false"
+        );
+    }
+
+    // ============================================================================
+    // ERC-7579 supportsModule
+    // ============================================================================
+
+    /// @notice supportsModule returns true for executor and fallback
+    function test_SupportsModule_ExecutorAndFallback() public {
+        initializeRootValidator();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+
+        assertTrue(account.supportsModule(MODULE_TYPE_EXECUTOR), "Should support executor module type");
+        assertTrue(account.supportsModule(MODULE_TYPE_FALLBACK), "Should support fallback module type");
+    }
+
+    /// @notice supportsModule returns false for validator and unknown types
+    function test_SupportsModule_UnsupportedTypes() public {
+        initializeRootValidator();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+
+        assertFalse(account.supportsModule(MODULE_TYPE_VALIDATOR), "Should not support validator module type");
+        assertFalse(account.supportsModule(99), "Should not support unknown module type");
+    }
+
+    // ============================================================================
+    // accountId
+    // ============================================================================
+
+    /// @notice accountId returns the expected implementation ID
+    function test_AccountId_ReturnsExpectedValue() public {
+        initializeRootValidator();
+
+        string memory id = OnChainLab(payable(accountProxy)).accountId();
+        assertEq(id, "onchainlab.v0.0.1", "Account ID should match expected value");
+    }
+
+    // ============================================================================
+    // DEFENSIVE ERROR BRANCHES
+    // ============================================================================
+
+    /// @notice installModule with unsupported module type reverts
+    function test_RevertWhen_InstallModule_InvalidModuleType() public {
+        initializeRootValidator();
+
+        bytes memory installCallData = abi.encodeWithSelector(
+            IERC7579Account.installModule.selector,
+            MODULE_TYPE_VALIDATOR, // Validator type is not supported for installModule
+            address(mockExecutor),
+            abi.encode(InstallExecutorData({executorData: abi.encodePacked("data")}))
+        );
+
+        bytes32 accountGasLimits = bytes32((uint256(1500000) << 128) | uint256(1000000));
+        bytes32 gasFees = bytes32((uint256(1e9) << 128) | uint256(20e9));
+        uint256 nonce = entryPoint.getNonce(payable(accountProxy), 0);
+        PackedUserOperation memory userOp =
+            _createUserOp(accountProxy, nonce, installCallData, accountGasLimits, gasFees);
+        bytes32 userOpHash = entryPoint.getUserOpHash(userOp);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, userOpHash);
+        userOp.signature = abi.encodePacked(r, s, v);
+
+        PackedUserOperation[] memory ops = new PackedUserOperation[](1);
+        ops[0] = userOp;
+
+        vm.recordLogs();
+        vm.startPrank(bundler);
+        vm.deal(bundler, 1 ether);
+        entryPoint.depositTo{value: 1 ether}(payable(accountProxy));
+        entryPoint.handleOps(ops, payable(deployer));
+        vm.stopPrank();
+
+        _assertUserOpFailed(userOpHash);
+    }
+
+    /// @notice executeFromExecutor with non-single call type reverts
+    function test_RevertWhen_ExecuteFromExecutor_UnsupportedCallType() public {
+        initializeRootValidator();
+        _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR);
+        _installExecutor(accountProxy);
+
+        // CALLTYPE_BATCH (0x01) at byte 0 (most significant byte)
+        ExecMode batchMode = ExecMode.wrap(bytes32(uint256(0x01) << 248));
+        bytes memory execCalldata = ExecLib.encodeSingle(address(0), 0, "");
+
+        vm.prank(address(mockExecutor));
+        vm.expectRevert(IOnChainLab.UnsupportedCallType.selector);
+        OnChainLab(payable(accountProxy)).executeFromExecutor(batchMode, execCalldata);
+    }
+
+    /// @notice isModuleInstalled returns false for unknown module type
+    function test_IsModuleInstalled_UnknownTypeReturnsFalse() public {
+        initializeRootValidator();
+
+        bool result = OnChainLab(payable(accountProxy)).isModuleInstalled(99, address(mockExecutor), "");
+        assertFalse(result, "Unknown module type should return false");
+    }
+
+    /// @notice Calling initialize from non-factory address reverts
+    function test_RevertWhen_Initialize_NonFactory() public {
+        initializeRootValidator();
+
+        address[] memory attesters = new address[](1);
+        attesters[0] = moleculeRegistryAttestor;
+
+        vm.prank(user1);
+        vm.expectRevert(IOnChainLab.InvalidFactory.selector);
+        OnChainLab(payable(accountProxy)).initialize(address(erc7484registry), attesters, 1, "");
     }
 }
