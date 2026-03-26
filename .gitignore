@@ -10,6 +10,9 @@ out/
 # Dotenv file
 .env
 
+# Slither
+slither-report.*
+
 
 # Soldeer
 /dependencies
