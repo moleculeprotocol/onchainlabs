@@ -18,7 +18,7 @@ contract MintAndCreateAccount is Script {
     function run() public {
         string memory json = vm.readFile("./deployments/out/deployments.generated.json");
         address factory = json.readAddress(".factory");
-        address labNft = json.readAddress(".lab_nft");
+        address labNft = json.readAddress(".lab_nft_proxy");
 
         require(factory != address(0), "Factory address missing");
         require(labNft != address(0), "LabNFT address missing");
