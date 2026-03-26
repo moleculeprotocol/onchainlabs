@@ -232,12 +232,13 @@ contract MoleculeOclDidRegistry is
         IDidVerifier v = verifier[req.provider][req.subject];
         if (address(v) == address(0)) revert NoVerifierConfigured(req.provider, req.subject);
 
-        // --- Verification MUST pass before state mutation ---
-        VerificationTier tier = v.verify(requestHash, proof, attestations);
-
         // --- Mark replay nonce consumed ---
         bytes32 proofHash = keccak256(proof);
         usedRequestId[req.requestId] = true;
+
+
+        // --- Verification MUST pass before state mutation ---
+        VerificationTier tier = v.verify(requestHash, proof, attestations);
 
         // --- Upsert ---
         _upsertDid(
