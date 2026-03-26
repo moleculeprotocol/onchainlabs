@@ -41,7 +41,6 @@ enum CallerPolicy {
     ENTRYPOINT_ONLY
 }
 
-using {eqModeSelector as ==} for ExecModeSelector global;
 using {eqCallType as ==} for CallType global;
 using {notEqCallType as !=} for CallType global;
 using {eqExecType as ==} for ExecType global;
