@@ -532,6 +532,7 @@ contract OnChainLab is
 
     /// @notice Returns the account implementation ID string
     /// @dev Used to uniquely identify the version/type of account implementation
+    /// @return accountImplementationId The implementation identifier for this OnChainLab account.
     function accountId() external view override returns (string memory accountImplementationId) {
         return "onchainlab.v0.0.1";
     }

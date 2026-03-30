@@ -4,6 +4,7 @@ pragma solidity ^0.8.33;
 import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 import {MODULE_TYPE_EXECUTOR, MODULE_TYPE_FALLBACK} from "src/types/Constants.sol";
 
+/// @title ERC7484Registry
 contract ERC7484Registry is IERC7484Registry {
     // ============================================================================
     // TYPE DECLARATIONS

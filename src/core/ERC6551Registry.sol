@@ -59,6 +59,7 @@ interface IERC6551Registry {
         returns (address account);
 }
 
+/// @title ERC6551Registry
 contract ERC6551Registry is IERC6551Registry {
     // ============================================================================
     // EXTERNAL FUNCTIONS

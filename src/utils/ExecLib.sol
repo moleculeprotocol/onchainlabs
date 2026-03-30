@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.23;
+pragma solidity ^0.8.33;
 
 import {ExecMode, CallType, ExecType, ExecModeSelector, ExecModePayload} from "../types/Types.sol";
 import {CALLTYPE_SINGLE, EXECTYPE_DEFAULT, EXECTYPE_TRY} from "../types/Constants.sol";

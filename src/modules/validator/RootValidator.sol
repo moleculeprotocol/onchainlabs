@@ -15,6 +15,7 @@ import {
 
 import {OnChainLab} from "src/OnChainLab.sol";
 
+/// @title RootValidator
 contract RootValidator is IValidator {
     // ============================================================================
     // TYPE DECLARATIONS
@@ -44,6 +45,9 @@ contract RootValidator is IValidator {
     // EXTERNAL FUNCTIONS
     // ============================================================================
 
+    /// @notice Installs the root validator for the calling smart account.
+    /// @param _data ABI-encoded install data whose first 20 bytes contain the bound `OnChainLab` address.
+    /// @dev Stores the linked account address in validator storage and emits `RootValidatorRegistered`.
     function onInstall(bytes calldata _data) external payable override {
         address payable onchainlab = payable(address(bytes20(_data[0:20])));
         ecdsaValidatorStorage[msg.sender].onchainlab = onchainlab;
@@ -56,11 +60,16 @@ contract RootValidator is IValidator {
         delete ecdsaValidatorStorage[msg.sender];
     }
 
+    /// @notice Validates a user operation signature for the calling smart account.
+    /// @param userOp The packed ERC-4337 user operation containing the signature to verify.
+    /// @param userOpHash The hash of the user operation supplied by the EntryPoint flow.
+    /// @return validationResult ERC-4337 validation result encoded as a `uint256`.
+    /// @dev Attempts recovery against both the raw hash and the EIP-191 prefixed hash for wallet compatibility.
     function validateUserOp(PackedUserOperation calldata userOp, bytes32 userOpHash)
         external
         payable
         override
-        returns (uint256)
+        returns (uint256 validationResult)
     {
         address payable onchainlabAddr = ecdsaValidatorStorage[msg.sender].onchainlab;
         OnChainLab onchainlab = OnChainLab(onchainlabAddr);
@@ -84,15 +93,23 @@ contract RootValidator is IValidator {
         return SIG_VALIDATION_SUCCESS_UINT;
     }
 
+    /// @notice Returns whether this validator has been initialized for a smart account.
+    /// @param smartAccount The smart account whose validator state is being checked.
+    /// @return isReady True if the validator storage contains a linked `OnChainLab` address.
     function isInitialized(address smartAccount) external view override returns (bool) {
         return _isInitialized(smartAccount);
     }
 
+    /// @notice Validates an ERC-1271 signature for the calling smart account.
+    /// @param hash The digest that was signed.
+    /// @param sig The signature bytes to recover against the account owner.
+    /// @return validationResult `ERC1271_MAGICVALUE` when valid, otherwise `ERC1271_INVALID`.
+    /// @dev Attempts recovery against both the raw digest and the EIP-191 prefixed digest for wallet compatibility.
     function isValidSignatureWithSender(address, bytes32 hash, bytes calldata sig)
         external
         view
         override
-        returns (bytes4)
+        returns (bytes4 validationResult)
     {
         address payable onchainlabAddr = ecdsaValidatorStorage[msg.sender].onchainlab;
         OnChainLab onchainlab = OnChainLab(onchainlabAddr);
@@ -114,21 +131,12 @@ contract RootValidator is IValidator {
         return ERC1271_MAGICVALUE;
     }
 
+    /// @notice Returns whether a module type identifier is supported by this module.
+    /// @param typeId The ERC-7579 module type identifier to check.
+    /// @return isValidatorModule True when `typeId` matches `MODULE_TYPE_VALIDATOR`.
     function isModuleType(uint256 typeId) external pure override returns (bool) {
         return typeId == MODULE_TYPE_VALIDATOR;
     }
-
-    // function preCheck(address msgSender, uint256 value, bytes calldata)
-    //     external
-    //     payable
-    //     override
-    //     returns (bytes memory)
-    // {
-    //     require(msgSender == ecdsaValidatorStorage[msg.sender].owner, "ECDSAValidator: sender is not owner");
-    //     return hex"";
-    // }
-
-    // function postCheck(bytes calldata hookData) external payable override {}
 
     // ============================================================================
     // INTERNAL FUNCTIONS

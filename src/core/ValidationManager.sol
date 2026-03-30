@@ -67,14 +67,17 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
     // EXTERNAL FUNCTIONS
     // ============================================================================
 
+    /// @notice Returns the root validator configured for this account.
     function rootValidator() external view returns (ValidationId) {
         return _validationStorage().rootValidator;
     }
 
+    /// @notice Returns the current validator installation nonce for this account.
     function currentNonce() external view returns (uint32) {
         return _validationStorage().currentNonce;
     }
 
+    /// @notice Returns the minimum validator nonce that is still considered valid.
     function validNonceFrom() external view returns (uint32) {
         return _validationStorage().validNonceFrom;
     }
