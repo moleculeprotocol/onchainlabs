@@ -21,17 +21,17 @@ library Create2DeployLib {
     // SALT CONSTANTS
     // ============================================================================
 
-    /// @dev Deterministic domain-prefixed salts. The `:v1` suffix enables future redeployment
-    ///      under `:v2` if bytecode changes require new addresses.
-    bytes32 internal constant SALT_ERC7484_REGISTRY = keccak256("ocl:create2:erc7484-registry:v1");
-    bytes32 internal constant SALT_ROOT_VALIDATOR = keccak256("ocl:create2:root-validator:v1");
-    bytes32 internal constant SALT_LAB_NFT_IMPL = keccak256("ocl:create2:lab-nft-impl:v1");
-    bytes32 internal constant SALT_LAB_NFT_PROXY = keccak256("ocl:create2:lab-nft-proxy:v1");
-    bytes32 internal constant SALT_FACTORY = keccak256("ocl:create2:factory:v1");
-    bytes32 internal constant SALT_DERIVATION_CONFIG = keccak256("ocl:create2:derivation-config:v1");
-    bytes32 internal constant SALT_DID_REGISTRY_IMPL = keccak256("ocl:create2:did-registry-impl:v1");
-    bytes32 internal constant SALT_DID_REGISTRY_PROXY = keccak256("ocl:create2:did-registry-proxy:v1");
-    bytes32 internal constant SALT_ODF_VERIFIER = keccak256("ocl:create2:odf-verifier:v1");
+    /// @dev Deterministic domain-prefixed salts. Bumped to `:v3` for fresh deployment with
+    ///      distinct per-role addresses (v1/v2 contracts remain on-chain but are no longer referenced).
+    bytes32 internal constant SALT_ERC7484_REGISTRY = keccak256("ocl:create2:erc7484-registry:v3");
+    bytes32 internal constant SALT_ROOT_VALIDATOR = keccak256("ocl:create2:root-validator:v3");
+    bytes32 internal constant SALT_LAB_NFT_IMPL = keccak256("ocl:create2:lab-nft-impl:v3");
+    bytes32 internal constant SALT_LAB_NFT_PROXY = keccak256("ocl:create2:lab-nft-proxy:v3");
+    bytes32 internal constant SALT_FACTORY = keccak256("ocl:create2:factory:v3");
+    bytes32 internal constant SALT_DERIVATION_CONFIG = keccak256("ocl:create2:derivation-config:v3");
+    bytes32 internal constant SALT_DID_REGISTRY_IMPL = keccak256("ocl:create2:did-registry-impl:v3");
+    bytes32 internal constant SALT_DID_REGISTRY_PROXY = keccak256("ocl:create2:did-registry-proxy:v3");
+    bytes32 internal constant SALT_ODF_VERIFIER = keccak256("ocl:create2:odf-verifier:v3");
 
     // ============================================================================
     // STRUCTS
