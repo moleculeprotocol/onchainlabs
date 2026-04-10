@@ -1,6 +1,15 @@
-# ------------------------------------------------------------------------------
-# Deployment configuration for OnChainLab (upgradeable).
-# This file is read and updated by the Foundry Config-based deployment script.
+# ==============================================================================
+# deployments.toml — ROLE-TO-ADDRESS MAPPING (single source of truth)
+#
+# This file defines WHICH address holds WHICH role in the deployed system.
+# It is version controlled and must be reviewed before every deployment.
+#
+# Private keys for the testnet addresses live in .env (never committed).
+# Scripts validate that .env keys produce the addresses declared here.
+#
+# IMPORTANT: All addresses in [sepolia.address] are baked into CREATE2
+# initcode. Changing ANY address changes ALL deployed contract addresses.
+# Every value must be byte-identical across chains for determinism to hold.
 #
 # Notes:
 # - Set chain sections by name (e.g., [sepolia]) or by numeric chain ID.
@@ -12,7 +21,7 @@
 #   [Kamu]      — Kamu-controlled EOA.
 #   [External]  — Canonical protocol singleton; not controlled by either party.
 #   [Ephemeral] — Only needed during deployment wiring; no ongoing privilege.
-# ------------------------------------------------------------------------------
+# ==============================================================================
 
 [sepolia]
 # Optional convenience field used by Config for forked scripts.
@@ -31,13 +40,28 @@ erc6551_registry = "0x000000006551c19487814612e58FE06813775758"    # [External] 
 # Molecule-controlled — ongoing operational roles
 # These accounts retain active privileges after deployment and are used
 # during normal system operation (upgrades, attestation, relaying, etc.).
+#
+# NOTE: The mapping between this file and .env private keys is:
+#
+#   deployments.toml address                → .env private key
+#   ──────────────────────────────────────    ─────────────────────────────────────
+#   derivation_config_owner                 → DERIVATION_CONFIG_OWNER_PRIVATE_KEY
+#   lab_nft_admin                           → LAB_NFT_ADMIN_PRIVATE_KEY
+#   factory_configurator                    → FACTORY_CONFIGURATOR_PRIVATE_KEY
+#   molecule_ocl_did_registry_admin         → DID_REGISTRY_ADMIN_PRIVATE_KEY
+#   molecule_ocl_did_registry_relayer       → RELAYER_PRIVATE_KEY
+#   odf_kamu_attester                       → ODF_KAMU_ATTESTER_PRIVATE_KEY
+#   odf_molecule_attester                   → ODF_MOLECULE_ATTESTER_PRIVATE_KEY
+#
+# For each row: the .env private key must produce this address when derived.
+# Scripts validate this at runtime and revert on mismatch.
 # ---------------------------------------------------------------------------
-beacon_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"                # [Molecule] Owns OnChainLabBeacon; controls implementation upgrades for ALL accounts
-molecule_registry_attestor = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"   # [Molecule] Trusted ERC-7484 attestor; gates module installation on every account
-molecule_ocl_did_registry_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"   # [Molecule] DEFAULT_ADMIN + UPGRADER on MoleculeOclDidRegistry; pause/unpause, verifier mgmt, UUPS upgrades
-molecule_ocl_did_registry_relayer = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8" # [Molecule] RELAYER_ROLE on MoleculeOclDidRegistry; submits linkDid/linkDidBatch txs
+beacon_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"                     # [Molecule] Owns OnChainLabBeacon; controls implementation upgrades for ALL accounts
+molecule_registry_attestor = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"        # [Molecule] Trusted ERC-7484 attestor; gates module installation on every account
+molecule_ocl_did_registry_admin = "0xc60B3c17e6b7008Ba4121097A0F789fcB0377eD1"   # [Molecule] DEFAULT_ADMIN + UPGRADER on MoleculeOclDidRegistry — NOTE: .env key = DID_REGISTRY_ADMIN_PRIVATE_KEY
+molecule_ocl_did_registry_relayer = "0x44a1aA4D42d2b44948dCeAddb3ecee2Cce7a64Af" # [Molecule] RELAYER_ROLE on MoleculeOclDidRegistry — NOTE: .env key = RELAYER_PRIVATE_KEY
 odf_co_attest_verifier_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"      # [Molecule] DEFAULT_ADMIN on OdfCoAttestVerifier; rotates attester addresses
-odf_molecule_attester = "0x4DA8c10712982bAD4148A5aea2b3c38c5E0aF00a"             # [Molecule] Signs EIP-712 co-attestations for DID verification — MUST differ from odf_kamu_attester
+odf_molecule_attester = "0x5313923aD84C07D572cf2C3ac4F52a893C2e4a4F"             # [Molecule] Signs EIP-712 co-attestations — NOTE: .env key = ODF_MOLECULE_ATTESTER_PRIVATE_KEY — MUST differ from odf_kamu_attester
 
 # ---------------------------------------------------------------------------
 # Molecule-controlled — CREATE2 deterministic deployment params
@@ -45,15 +69,15 @@ odf_molecule_attester = "0x4DA8c10712982bAD4148A5aea2b3c38c5E0aF00a"            
 # chains to preserve deterministic addresses. Changing any value changes every
 # deployed contract address.
 # ---------------------------------------------------------------------------
-lab_nft_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"           # [Molecule] DEFAULT_ADMIN + UPGRADER on LabNFT; base URI, withdrawal, UUPS upgrades
-factory_configurator = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"     # [Molecule] [Ephemeral] Calls OnChainLabFactory.setDerivationConfig() once during wiring; no ongoing privilege
-derivation_config_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"  # [Molecule] [Ephemeral] Calls OclDerivationConfig.setFactory() once during wiring; no ongoing privilege
+lab_nft_admin = "0x1b1931bc85642dAD70F6c9eBDc2546348Ee1F1E6"           # [Molecule] DEFAULT_ADMIN + UPGRADER on LabNFT — NOTE: .env key = LAB_NFT_ADMIN_PRIVATE_KEY
+factory_configurator = "0xBA47f7a5ffC2Febfc3800c4E46d493DeC04C4aA8"     # [Molecule] [Ephemeral] Calls setDerivationConfig() once — NOTE: .env key = FACTORY_CONFIGURATOR_PRIVATE_KEY
+derivation_config_owner = "0x8B4CC629419161913ebd1987914B23fc722c020E"  # [Molecule] [Ephemeral] Calls setFactory() once — NOTE: .env key = DERIVATION_CONFIG_OWNER_PRIVATE_KEY
 
 # ---------------------------------------------------------------------------
 # Kamu-controlled
 # ---------------------------------------------------------------------------
 # NOTE: odf_kamu_attester and odf_molecule_attester MUST BE DIFFERENT addresses.
-odf_kamu_attester = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"   # [Kamu] Signs ECDSA co-attestations for DID verification — MUST differ from odf_molecule_attester
+odf_kamu_attester = "0x4F28C344853CAc9dD6C397404c2D3d17A4cC3AED"   # [Kamu] Signs ECDSA co-attestations — NOTE: .env key = ODF_KAMU_ATTESTER_PRIVATE_KEY — MUST differ from odf_molecule_attester
 
 # ---------------------------------------------------------------------------
 # Optional deployments (set to 0x0 to have the script deploy fresh).

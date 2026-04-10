@@ -226,9 +226,10 @@ test/
 script/
 ├── Lab/
 │   ├── DeployOnChainLab_v0.1.0.s.sol       Full-stack deterministic deployment
-│   └── MintAndCreateAccount_v0.0.1.s.sol   Post-deploy integration test
+│   └── MintAndCreateAccount_v0.0.1.s.sol   Post-deploy mint + account creation
 ├── identity/
-│   └── DeployMoleculeOclDidRegistry.s.sol  Standalone DID registry deployment
+│   ├── DeployMoleculeOclDidRegistry.s.sol  Standalone DID registry deployment
+│   └── LinkDid_v0.0.1.s.sol               Link ODF DIDs to an OCL account
 ├── GenerateDeterminismManifest.s.sol       Pre-deploy address computation
 └── lib/
     └── Create2DeployLib.sol                Shared CREATE2 deployment library
@@ -249,8 +250,9 @@ deployments/                       Per-chain config (deployments.toml) and outpu
 ```shell
 soldeer install
 cp .env.example .env
-# Edit .env: set SEPOLIA_RPC, TESTNET_PRIVATE_KEY, ETHERSCAN_API_KEY
 ```
+
+Then populate `.env` with your private keys and RPC endpoints. See [Configuration](#configuration) for how `.env` and `deployments.toml` work together.
 
 ### Build
 
@@ -342,7 +344,29 @@ All contracts are deployed via CREATE2 for cross-chain address determinism. The 
 
 ### Configuration
 
-`deployments.toml` is the single source of truth for per-chain addresses. Every address is labelled by controller — see the file for full inline documentation.
+The project uses two config files with distinct responsibilities:
+
+| File | Contains | Committed? | Purpose |
+|------|----------|------------|---------|
+| `deployments.toml` | Public addresses | Yes | **Single source of truth** for which address holds which role |
+| `.env` | Private keys, RPC URLs, API keys | Never | Secrets needed to *act as* those addresses |
+
+**`deployments.toml`** defines the role-to-address mapping for every chain. All addresses are baked into CREATE2 initcode, so changing any value changes all deployed contract addresses. This file is version controlled and should be reviewed before every deployment.
+
+**`.env`** holds the private keys corresponding to the addresses in `deployments.toml`. Scripts validate at runtime that each key produces the expected address. A mismatch causes an immediate, descriptive revert rather than a confusing on-chain failure.
+
+```
+deployments.toml                          .env
+┌──────────────────────────────┐          ┌────────────────────────────────┐
+│ odf_kamu_attester = "0xABC"  │◄─────────│ ODF_KAMU_ATTESTER_PRIVATE_KEY  │
+│ lab_nft_admin = "0xDEF"      │◄─────────│ LAB_NFT_ADMIN_PRIVATE_KEY      │
+│ ...                          │          │ ...                            │
+└──────────────────────────────┘          └────────────────────────────────┘
+         addresses (public)                    private keys (secret)
+         version controlled                    never committed
+```
+
+There is no fallback behaviour — if a required key is missing or produces the wrong address, the script fails. This prevents accidentally assigning a responsibility to the wrong account, which would be a security vulnerability in production.
 
 ### Required Accounts
 
