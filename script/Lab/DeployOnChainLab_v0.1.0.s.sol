@@ -22,11 +22,12 @@ forge script script/Lab/DeployOnChainLab_v0.1.0.s.sol:Deploy \
 //                 (default: all)
 // - EXECUTION_MODE: broadcast | calldata (default: broadcast)
 //
-// Optional role-specific signer keys (broadcast mode only; fallback to TESTNET_PRIVATE_KEY):
+// Required role-specific signer keys for wiring (broadcast mode only):
 // - DERIVATION_CONFIG_OWNER_PRIVATE_KEY
 // - LAB_NFT_ADMIN_PRIVATE_KEY
 // - FACTORY_CONFIGURATOR_PRIVATE_KEY
 // - DID_REGISTRY_ADMIN_PRIVATE_KEY
+// Each key must produce the address configured in deployments.toml for that role.
 
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.33;
@@ -195,16 +196,16 @@ contract Deploy is Script, Config {
         _requireWiringTargetsHaveCode(result);
 
         if (stage == Stage.All || stage == Stage.WireDerivationConfig) {
-            _wireDerivationConfig(params, result, deployerKey);
+            _wireDerivationConfig(params, result);
         }
         if (stage == Stage.All || stage == Stage.WireLabNft) {
-            _wireLabNft(result, deployerKey);
+            _wireLabNft(params, result);
         }
         if (stage == Stage.All || stage == Stage.WireFactory) {
-            _wireFactory(params, result, deployerKey);
+            _wireFactory(params, result);
         }
         if (stage == Stage.All || stage == Stage.WireDidRegistry) {
-            _wireDidRegistry(params, result, deployerKey);
+            _wireDidRegistry(params, result);
         }
 
         // =====================================================================
@@ -295,27 +296,29 @@ contract Deploy is Script, Config {
 
     function _wireDerivationConfig(
         Create2DeployLib.DeployParams memory params,
-        Create2DeployLib.DeployResult memory result,
-        uint256 fallbackKey
+        Create2DeployLib.DeployResult memory result
     ) internal {
-        OclDerivationConfig config = OclDerivationConfig(result.oclDerivationConfig);
-        address currentFactory = config.factory();
+        OclDerivationConfig derivConfig = OclDerivationConfig(result.oclDerivationConfig);
+        address currentFactory = derivConfig.factory();
         if (currentFactory == address(0)) {
-            uint256 key = _resolveRoleKey("DERIVATION_CONFIG_OWNER_PRIVATE_KEY", fallbackKey);
+            uint256 key = vm.envUint("DERIVATION_CONFIG_OWNER_PRIVATE_KEY");
             _assertSignerMatchesRole(key, params.derivationConfigOwner, "derivationConfigOwner");
             vm.startBroadcast(key);
-            config.setFactory(result.factory);
+            derivConfig.setFactory(result.factory);
             vm.stopBroadcast();
         } else {
             require(currentFactory == result.factory, "OclDerivationConfig.factory mismatch");
         }
     }
 
-    function _wireLabNft(Create2DeployLib.DeployResult memory result, uint256 fallbackKey) internal {
+    function _wireLabNft(Create2DeployLib.DeployParams memory params, Create2DeployLib.DeployResult memory result)
+        internal
+    {
         LabNFT labNft = LabNFT(result.labNftProxy);
         address currentLabNftConfig = address(labNft.derivationConfig());
         if (currentLabNftConfig == address(0)) {
-            uint256 key = _resolveRoleKey("LAB_NFT_ADMIN_PRIVATE_KEY", fallbackKey);
+            uint256 key = vm.envUint("LAB_NFT_ADMIN_PRIVATE_KEY");
+            _assertSignerMatchesRole(key, params.labNftAdmin, "labNftAdmin");
             vm.startBroadcast(key);
             labNft.setDerivationConfig(result.oclDerivationConfig);
             vm.stopBroadcast();
@@ -324,15 +327,13 @@ contract Deploy is Script, Config {
         }
     }
 
-    function _wireFactory(
-        Create2DeployLib.DeployParams memory params,
-        Create2DeployLib.DeployResult memory result,
-        uint256 fallbackKey
-    ) internal {
+    function _wireFactory(Create2DeployLib.DeployParams memory params, Create2DeployLib.DeployResult memory result)
+        internal
+    {
         OnChainLabFactory factory = OnChainLabFactory(result.factory);
         address currentFactoryConfig = address(factory.derivationConfig());
         if (currentFactoryConfig == address(0)) {
-            uint256 key = _resolveRoleKey("FACTORY_CONFIGURATOR_PRIVATE_KEY", fallbackKey);
+            uint256 key = vm.envUint("FACTORY_CONFIGURATOR_PRIVATE_KEY");
             _assertSignerMatchesRole(key, params.factoryConfigurator, "factoryConfigurator");
             vm.startBroadcast(key);
             factory.setDerivationConfig(result.oclDerivationConfig);
@@ -342,14 +343,10 @@ contract Deploy is Script, Config {
         }
     }
 
-    function _wireDidRegistry(
-        Create2DeployLib.DeployParams memory params,
-        Create2DeployLib.DeployResult memory result,
-        uint256 fallbackKey
-    ) internal {
+    function _wireDidRegistry(Create2DeployLib.DeployParams memory params, Create2DeployLib.DeployResult memory result)
+        internal
+    {
         MoleculeOclDidRegistry didRegistry = MoleculeOclDidRegistry(result.didRegistryProxy);
-        uint256 key = _resolveRoleKey("DID_REGISTRY_ADMIN_PRIVATE_KEY", fallbackKey);
-        _assertSignerMatchesRole(key, params.didRegistryAdmin, "didRegistryAdmin");
 
         address currentDerivationConfig = address(didRegistry.derivationConfig());
         address currentAccountVerifier =
@@ -367,6 +364,9 @@ contract Deploy is Script, Config {
             currentDerivationConfig != result.oclDerivationConfig || currentAccountVerifier != result.odfVerifier
                 || currentDataRoomVerifier != result.odfVerifier
         ) {
+            uint256 key = vm.envUint("DID_REGISTRY_ADMIN_PRIVATE_KEY");
+            _assertSignerMatchesRole(key, params.didRegistryAdmin, "didRegistryAdmin");
+
             vm.startBroadcast(key);
             if (currentDerivationConfig == address(0)) {
                 didRegistry.setDerivationConfig(result.oclDerivationConfig);
@@ -398,14 +398,6 @@ contract Deploy is Script, Config {
                 == result.odfVerifier,
             "DID registry data_room verifier mismatch after wiring"
         );
-    }
-
-    function _resolveRoleKey(string memory envName, uint256 fallbackKey) internal view returns (uint256 key) {
-        try vm.envUint(envName) returns (uint256 roleKey) {
-            key = roleKey;
-        } catch {
-            key = fallbackKey;
-        }
     }
 
     function _assertSignerMatchesRole(uint256 signerKey, address expectedRoleAddress, string memory roleName)
