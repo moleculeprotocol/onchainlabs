@@ -2,10 +2,14 @@
 cache/
 out/
 
-# Ignores development broadcast logs
-!/broadcast
-/broadcast/*/31337/
-/broadcast/**/dry-run/
+# Allow the canonical deployment record (matched by out/ above)
+!deployments/out/
+deployments/out/*
+!deployments/out/deployments.generated.json
+
+# Broadcast logs — chain/run-specific, not useful to version control.
+# The canonical deployment record is deployments/out/deployments.generated.json.
+/broadcast/
 
 # Dotenv file
 .env
