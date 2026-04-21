@@ -331,6 +331,7 @@ contract OclIdentityTest is OnChainLabTestSetup {
         LabNFT unconfiguredLabNft = LabNFT(
             address(new ERC1967Proxy(address(unconfiguredLabNftImpl), abi.encodeCall(LabNFT.initialize, (deployer))))
         );
+        unconfiguredLabNft.setMintFee(0);
         OnChainLabFactory unconfiguredFactory = new OnChainLabFactory(
             address(erc6551Registry),
             address(erc7484registry),

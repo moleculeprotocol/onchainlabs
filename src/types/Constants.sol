@@ -93,3 +93,8 @@ string constant ODF_CO_ATTEST_VERIFIER_EIP712_VERSION = "1";
 // Nick's deterministic CREATE2 deployer. Present on all major EVM chains.
 // See https://github.com/Arachnid/deterministic-deployment-proxy
 address constant DETERMINISTIC_CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
+
+// --- LabNFT mint fee ---
+// Initial public-mint fee set at proxy initialization. Approximates $5 at ETH ~= $2,272/ETH.
+// Admin can update via LabNFT.setMintFee at any time to track USD value or pause/resume free mints.
+uint256 constant INITIAL_LAB_MINT_FEE_WEI = 0.0022 ether;

@@ -9,6 +9,7 @@ import {UUPSUpgradeable} from "@openzeppelin-contracts-5.6.0/proxy/utils/UUPSUpg
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {ILabNFT} from "src/interfaces/ILabNFT.sol";
+import {INITIAL_LAB_MINT_FEE_WEI} from "src/types/Constants.sol";
 
 /// @title LabNFT
 /// @notice ERC-721 token used to bind OnChainLab accounts. Deployed behind an ERC1967 proxy (UUPS).
@@ -40,6 +41,9 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     /// @dev Base URI for off-chain token metadata.
     string private _baseTokenURI;
 
+    /// @notice Current public-mint fee in wei. Every `mint` call must forward at least this amount.
+    uint256 public mintFeeWei;
+
     // ============================================================================
     // CONSTRUCTOR
     // ============================================================================
@@ -54,12 +58,16 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     // ============================================================================
 
     /// @notice Initializes the LabNFT proxy instance.
-    /// @dev Can only be called once. Grants DEFAULT_ADMIN_ROLE and UPGRADER_ROLE to admin.
+    /// @dev Can only be called once. Grants DEFAULT_ADMIN_ROLE and UPGRADER_ROLE to admin
+    ///      and seeds `mintFeeWei` with the initial value so the contract is
+    ///      ready to collect the public mint fee without a follow-up admin call.
     /// @param admin Address granted admin and upgrader roles.
     function initialize(address admin) external initializer {
         if (admin == address(0)) revert InvalidAdmin(admin);
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
         _grantRole(UPGRADER_ROLE, admin);
+        mintFeeWei = INITIAL_LAB_MINT_FEE_WEI;
+        emit MintFeeUpdated(INITIAL_LAB_MINT_FEE_WEI);
     }
 
     // ============================================================================
@@ -67,13 +75,25 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     // ============================================================================
 
     /// @notice Mints a new LabNFT to the provided recipient and returns the minted tokenId.
+    /// @dev Caller must forward at least `mintFeeWei` or the call reverts with `InsufficientMintFee`.
+    ///      Excess ETH is retained by the contract (no refund) and is recoverable via `withdraw`.
     /// @param to The recipient address that will receive the newly minted NFT.
     /// @return tokenId The tokenId that was minted for the recipient.
     function mint(address to) external payable returns (uint256 tokenId) {
+        uint256 fee = mintFeeWei;
+        if (msg.value < fee) revert InsufficientMintFee(msg.value, fee);
         tokenId = _nextTokenId++;
         _mint(to, tokenId);
         ++totalSupply;
         emit Mint(to, tokenId);
+    }
+
+    /// @notice Updates the public-mint fee.
+    /// @dev Pass 0 to disable the fee (e.g., promotional minting windows or testnet deployments).
+    /// @param newFee The new fee in wei.
+    function setMintFee(uint256 newFee) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        mintFeeWei = newFee;
+        emit MintFeeUpdated(newFee);
     }
 
     /// @notice Configures the canonical derivation config contract.

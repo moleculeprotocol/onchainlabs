@@ -194,6 +194,10 @@ abstract contract OnChainLabTestSetup is Test {
         oclDerivationConfig.setFactory(address(onChainLabFactory));
         labNft.setDerivationConfig(address(oclDerivationConfig));
         onChainLabFactory.setDerivationConfig(address(oclDerivationConfig));
+        // Zero the mint fee so downstream tests (stack integration, invariants, gas, router) can mint
+        // without threading fee payments through every call site. Fee-specific behavior lives in
+        // LabNFT.t.sol where the default non-zero fee is exercised directly.
+        labNft.setMintFee(0);
     }
 
     /// @notice Helper to create a PackedUserOperation struct

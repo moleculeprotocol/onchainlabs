@@ -12,6 +12,7 @@ import {ERC721} from "solady-0.1.26/src/tokens/ERC721.sol";
 
 import {LabNFT} from "src/NFT/LabNFT.sol";
 import {ILabNFT} from "src/interfaces/ILabNFT.sol";
+import {INITIAL_LAB_MINT_FEE_WEI} from "src/types/Constants.sol";
 import {MockLabNFTV2} from "test/mock/MockLabNFTV2.sol";
 import {MockOclDerivationConfig} from "test/mock/MockOclDerivationConfig.sol";
 
@@ -23,6 +24,9 @@ import {OnChainLab} from "src/OnChainLab.sol";
 // ============================================================================
 
 contract LabNFTTest is Test {
+    /// @dev Mirror of INITIAL_LAB_MINT_FEE_WEI — every mint in this suite must forward at least this.
+    uint256 internal constant MINT_FEE = 0.0022 ether;
+
     LabNFT internal labNft;
     LabNFT internal labNftImpl;
 
@@ -37,6 +41,7 @@ contract LabNFTTest is Test {
     event Withdrawn(address indexed to, uint256 amount);
     event DerivationConfigUpdated(address indexed config);
     event OclTransfer(bytes32 indexed oclId, address indexed from, address indexed to, uint256 tokenId);
+    event MintFeeUpdated(uint256 newFee);
 
     function setUp() public {
         admin = makeAddr("admin");
@@ -47,6 +52,12 @@ contract LabNFTTest is Test {
         labNftImpl = new LabNFT();
         ERC1967Proxy proxy = new ERC1967Proxy(address(labNftImpl), abi.encodeCall(LabNFT.initialize, (admin)));
         labNft = LabNFT(address(proxy));
+
+        // Fund everyone who mints so that fee-forwarding always has budget.
+        vm.deal(address(this), 100 ether);
+        vm.deal(user1, 100 ether);
+        vm.deal(user2, 100 ether);
+        vm.deal(nonAdmin, 100 ether);
     }
 
     // ========================================================================
@@ -93,43 +104,43 @@ contract LabNFTTest is Test {
     // ========================================================================
 
     function test_Mint_AssignsSequentialTokenIds() public {
-        uint256 id0 = labNft.mint(user1);
-        uint256 id1 = labNft.mint(user2);
-        uint256 id2 = labNft.mint(user1);
+        uint256 id0 = labNft.mint{value: MINT_FEE}(user1);
+        uint256 id1 = labNft.mint{value: MINT_FEE}(user2);
+        uint256 id2 = labNft.mint{value: MINT_FEE}(user1);
         assertEq(id0, 0, "first tokenId should be 0");
         assertEq(id1, 1, "second tokenId should be 1");
         assertEq(id2, 2, "third tokenId should be 2");
     }
 
     function test_Mint_TransfersOwnership() public {
-        uint256 tokenId = labNft.mint(user1);
+        uint256 tokenId = labNft.mint{value: MINT_FEE}(user1);
         assertEq(labNft.ownerOf(tokenId), user1, "owner mismatch");
     }
 
     function test_Mint_IncrementsTotalSupply() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         assertEq(labNft.totalSupply(), 1, "totalSupply should be 1");
-        labNft.mint(user2);
+        labNft.mint{value: MINT_FEE}(user2);
         assertEq(labNft.totalSupply(), 2, "totalSupply should be 2");
     }
 
     function test_Mint_AdvancesNextTokenId() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         assertEq(labNft.nextTokenId(), 1, "nextTokenId should be 1");
-        labNft.mint(user2);
+        labNft.mint{value: MINT_FEE}(user2);
         assertEq(labNft.nextTokenId(), 2, "nextTokenId should be 2");
     }
 
     function test_Mint_EmitsMintEvent() public {
         vm.expectEmit(true, true, false, false, address(labNft));
         emit Mint(user1, 0);
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
     }
 
     function test_Mint_EmitsERC721TransferEvent() public {
         vm.expectEmit(true, true, true, false, address(labNft));
         emit Transfer(address(0), user1, 0);
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
     }
 
     function test_Mint_AcceptsEther() public {
@@ -141,14 +152,14 @@ contract LabNFTTest is Test {
 
     function test_Mint_AnyoneCanCall() public {
         vm.prank(nonAdmin);
-        uint256 tokenId = labNft.mint(user1);
+        uint256 tokenId = labNft.mint{value: MINT_FEE}(user1);
         assertEq(labNft.ownerOf(tokenId), user1, "mint should succeed for non-admin caller");
     }
 
     function test_Mint_MultipleMintsDifferentRecipients() public {
-        labNft.mint(user1);
-        labNft.mint(user2);
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
+        labNft.mint{value: MINT_FEE}(user2);
+        labNft.mint{value: MINT_FEE}(user1);
         assertEq(labNft.balanceOf(user1), 2, "user1 balance mismatch");
         assertEq(labNft.balanceOf(user2), 1, "user2 balance mismatch");
         assertEq(labNft.ownerOf(0), user1);
@@ -161,7 +172,7 @@ contract LabNFTTest is Test {
     // ========================================================================
 
     function test_TokenURI_EmptyByDefault() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         assertEq(labNft.tokenURI(0), "", "tokenURI should be empty by default");
     }
 
@@ -178,10 +189,10 @@ contract LabNFTTest is Test {
     }
 
     function test_TokenURI_ConcatenatesBaseAndId() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         // Mint enough tokens to have tokenId 42
         for (uint256 i = 1; i <= 42; i++) {
-            labNft.mint(user1);
+            labNft.mint{value: MINT_FEE}(user1);
         }
         vm.prank(admin);
         labNft.setBaseURI("https://api.example.com/nft/");
@@ -189,7 +200,7 @@ contract LabNFTTest is Test {
     }
 
     function test_TokenURI_WorksForTokenIdZero() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         vm.prank(admin);
         labNft.setBaseURI("https://api.example.com/nft/");
         assertEq(labNft.tokenURI(0), "https://api.example.com/nft/0", "tokenURI for id 0 mismatch");
@@ -198,7 +209,7 @@ contract LabNFTTest is Test {
     function test_TokenURI_WorksForLargeTokenId() public {
         // Mint 1000 tokens so we have a large tokenId to test concatenation.
         for (uint256 i = 0; i < 1000; i++) {
-            labNft.mint(user1);
+            labNft.mint{value: MINT_FEE}(user1);
         }
         vm.prank(admin);
         labNft.setBaseURI("https://api.example.com/nft/");
@@ -211,7 +222,7 @@ contract LabNFTTest is Test {
     }
 
     function test_SetBaseURI_CanUpdateMultipleTimes() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         vm.startPrank(admin);
         labNft.setBaseURI("https://a.com/");
         assertEq(labNft.tokenURI(0), "https://a.com/0");
@@ -221,7 +232,7 @@ contract LabNFTTest is Test {
     }
 
     function test_SetBaseURI_CanClearToEmpty() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         vm.startPrank(admin);
         labNft.setBaseURI("https://api.example.com/nft/");
         assertEq(labNft.tokenURI(0), "https://api.example.com/nft/0");
@@ -249,9 +260,9 @@ contract LabNFTTest is Test {
     }
 
     function test_NextTokenId_ReflectsPublicMints() public {
-        labNft.mint(user1);
-        labNft.mint(user2);
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
+        labNft.mint{value: MINT_FEE}(user2);
+        labNft.mint{value: MINT_FEE}(user1);
         assertEq(labNft.nextTokenId(), 3, "nextTokenId should be 3 after 3 mints");
     }
 
@@ -377,8 +388,8 @@ contract LabNFTTest is Test {
     }
 
     function test_Upgrade_PreservesTokenState() public {
-        labNft.mint(user1);
-        labNft.mint(user2);
+        labNft.mint{value: MINT_FEE}(user1);
+        labNft.mint{value: MINT_FEE}(user2);
         vm.prank(admin);
         labNft.setBaseURI("https://api.example.com/nft/");
 
@@ -536,7 +547,7 @@ contract LabNFTTest is Test {
     // ========================================================================
 
     function test_TransferFrom_Works() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         vm.prank(user1);
         labNft.transferFrom(user1, user2, 0);
         assertEq(labNft.ownerOf(0), user2, "transfer failed");
@@ -549,7 +560,7 @@ contract LabNFTTest is Test {
         vm.prank(admin);
         labNft.setDerivationConfig(address(mockConfig));
 
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         bytes32 expectedOclId = labNft.oclIdOf(0);
 
         vm.expectEmit(true, true, true, true, address(labNft));
@@ -569,18 +580,18 @@ contract LabNFTTest is Test {
         vm.expectEmit(true, true, true, true, address(labNft));
         emit OclTransfer(expectedOclId, address(0), user1, 0);
 
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
     }
 
     function test_SafeTransferFrom_Works() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         vm.prank(user1);
         labNft.safeTransferFrom(user1, user2, 0);
         assertEq(labNft.ownerOf(0), user2, "safeTransfer failed");
     }
 
     function test_Approve_Works() public {
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         vm.prank(user1);
         labNft.approve(user2, 0);
         vm.prank(user2);
@@ -589,8 +600,8 @@ contract LabNFTTest is Test {
     }
 
     function test_SetApprovalForAll_Works() public {
-        labNft.mint(user1);
-        labNft.mint(user1);
+        labNft.mint{value: MINT_FEE}(user1);
+        labNft.mint{value: MINT_FEE}(user1);
         vm.prank(user1);
         labNft.setApprovalForAll(user2, true);
         vm.prank(user2);
@@ -599,10 +610,10 @@ contract LabNFTTest is Test {
     }
 
     function test_BalanceOf_TracksCorrectly() public {
-        labNft.mint(user1);
-        labNft.mint(user1);
-        labNft.mint(user1);
-        labNft.mint(user2);
+        labNft.mint{value: MINT_FEE}(user1);
+        labNft.mint{value: MINT_FEE}(user1);
+        labNft.mint{value: MINT_FEE}(user1);
+        labNft.mint{value: MINT_FEE}(user2);
         assertEq(labNft.balanceOf(user1), 3, "user1 balance should be 3");
         assertEq(labNft.balanceOf(user2), 1, "user2 balance should be 1");
     }
@@ -613,13 +624,119 @@ contract LabNFTTest is Test {
     }
 
     // ========================================================================
+    // Mint Fee — Configuration & Enforcement
+    // ========================================================================
+
+    function test_Initialize_MintFeeDefaultsToInitialConstant() public view {
+        assertEq(labNft.mintFeeWei(), INITIAL_LAB_MINT_FEE_WEI, "initial mint fee should match constant");
+        assertEq(INITIAL_LAB_MINT_FEE_WEI, 0.0022 ether, "constant should be 0.0022 ether (~$5 at deploy)");
+    }
+
+    function test_SetMintFee_AdminCanIncrease() public {
+        vm.prank(admin);
+        labNft.setMintFee(1 ether);
+        assertEq(labNft.mintFeeWei(), 1 ether, "fee should update to new value");
+    }
+
+    function test_SetMintFee_CanBeZero() public {
+        vm.prank(admin);
+        labNft.setMintFee(0);
+        assertEq(labNft.mintFeeWei(), 0, "fee should be updatable to zero");
+    }
+
+    function test_SetMintFee_EmitsEvent() public {
+        vm.expectEmit(false, false, false, true, address(labNft));
+        emit MintFeeUpdated(1 ether);
+        vm.prank(admin);
+        labNft.setMintFee(1 ether);
+    }
+
+    function test_RevertWhen_SetMintFee_NonAdmin() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IAccessControl.AccessControlUnauthorizedAccount.selector, nonAdmin, labNft.DEFAULT_ADMIN_ROLE()
+            )
+        );
+        vm.prank(nonAdmin);
+        labNft.setMintFee(1 ether);
+    }
+
+    function test_Mint_AcceptsExactFee() public {
+        uint256 fee = labNft.mintFeeWei();
+        vm.prank(user1);
+        uint256 tokenId = labNft.mint{value: fee}(user1);
+        assertEq(labNft.ownerOf(tokenId), user1, "owner mismatch");
+        assertEq(address(labNft).balance, fee, "contract should retain the full fee");
+    }
+
+    function test_Mint_AcceptsOverpayWithoutRefund() public {
+        uint256 fee = labNft.mintFeeWei();
+        uint256 paid = fee + 0.01 ether;
+        uint256 balanceBefore = user1.balance;
+        vm.prank(user1);
+        labNft.mint{value: paid}(user1);
+        assertEq(address(labNft).balance, paid, "contract should retain the full overpayment");
+        assertEq(user1.balance, balanceBefore - paid, "caller should not be refunded the excess");
+    }
+
+    function test_RevertWhen_Mint_InsufficientFee() public {
+        uint256 fee = labNft.mintFeeWei();
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.InsufficientMintFee.selector, fee - 1, fee));
+        vm.prank(user1);
+        labNft.mint{value: fee - 1}(user1);
+    }
+
+    function test_RevertWhen_Mint_ZeroValueAgainstDefaultFee() public {
+        uint256 fee = labNft.mintFeeWei();
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.InsufficientMintFee.selector, 0, fee));
+        vm.prank(user1);
+        labNft.mint(user1);
+    }
+
+    function test_Mint_SucceedsWithZeroValueAfterFeeCleared() public {
+        vm.prank(admin);
+        labNft.setMintFee(0);
+        vm.prank(user1);
+        uint256 tokenId = labNft.mint(user1);
+        assertEq(labNft.ownerOf(tokenId), user1, "owner mismatch");
+        assertEq(address(labNft).balance, 0, "contract should hold no ETH after zero-fee mint");
+    }
+
+    function test_Mint_RevertsAfterFeeIncreasedBeyondSentValue() public {
+        uint256 oldFee = labNft.mintFeeWei();
+        vm.prank(admin);
+        labNft.setMintFee(oldFee * 10);
+
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.InsufficientMintFee.selector, oldFee, oldFee * 10));
+        vm.prank(user1);
+        labNft.mint{value: oldFee}(user1);
+    }
+
+    function test_Withdraw_RecoversAccumulatedFees() public {
+        uint256 fee = labNft.mintFeeWei();
+        vm.prank(user1);
+        labNft.mint{value: fee}(user1);
+        vm.prank(user2);
+        labNft.mint{value: fee + 0.005 ether}(user2);
+
+        uint256 expected = fee + fee + 0.005 ether;
+        assertEq(address(labNft).balance, expected, "contract balance should equal sum of fees + overpay");
+
+        uint256 adminBalanceBefore = admin.balance;
+        vm.prank(admin);
+        labNft.withdraw();
+        assertEq(admin.balance, adminBalanceBefore + expected, "admin should receive full accrued fees");
+        assertEq(address(labNft).balance, 0, "contract should be drained");
+    }
+
+    // ========================================================================
     // Fuzz Tests
     // ========================================================================
 
     function testFuzz_Mint_SequentialIds(uint8 count) public {
         vm.assume(count > 0);
         for (uint256 i = 0; i < count; i++) {
-            uint256 id = labNft.mint(user1);
+            uint256 id = labNft.mint{value: MINT_FEE}(user1);
             assertEq(id, i, "tokenId mismatch");
         }
         assertEq(labNft.nextTokenId(), count, "nextTokenId mismatch");
@@ -627,7 +744,8 @@ contract LabNFTTest is Test {
     }
 
     function testFuzz_Withdraw_ReceivesExactBalance(uint96 amount) public {
-        vm.assume(amount > 0);
+        // Mint is gated by mintFeeWei — ensure the fuzzed amount clears the fee floor.
+        amount = uint96(bound(uint256(amount), MINT_FEE, type(uint96).max));
         vm.deal(user1, uint256(amount));
         vm.prank(user1);
         labNft.mint{value: amount}(user1);
@@ -644,7 +762,7 @@ contract LabNFTTest is Test {
         // Use a non-zero, non-precompile address
         address fuzzUser = makeAddr("fuzzUser");
         for (uint256 i = 0; i < count; i++) {
-            labNft.mint(fuzzUser);
+            labNft.mint{value: MINT_FEE}(fuzzUser);
         }
         assertEq(labNft.balanceOf(fuzzUser), count, "balanceOf mismatch");
     }
@@ -660,6 +778,7 @@ contract LabNFTIntegrationTest is OnChainLabTestSetup {
     );
 
     function test_Mint_CompatibleWithFactoryCreateAccount() public {
+        // Shared setup sets mintFeeWei to 0 for integration suites; no fee-forwarding needed.
         vm.prank(user1);
         uint256 tokenId = labNft.mint(user1);
 

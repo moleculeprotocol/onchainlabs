@@ -31,6 +31,10 @@ interface ILabNFT {
     /// @notice Emitted when the base URI for token metadata is updated.
     event BaseURIUpdated(string newBaseURI);
 
+    /// @notice Emitted when the mint fee is updated.
+    /// @param newFee The new fee in wei that each public mint must forward.
+    event MintFeeUpdated(uint256 newFee);
+
     // ============================================================================
     // ERRORS
     // ============================================================================
@@ -49,6 +53,11 @@ interface ILabNFT {
 
     /// @notice Thrown when an ETH withdrawal transfer fails.
     error WithdrawFailed();
+
+    /// @notice Thrown when mint is called with insufficient msg.value to cover the configured fee.
+    /// @param provided The msg.value forwarded by the caller.
+    /// @param required The currently configured mint fee in wei.
+    error InsufficientMintFee(uint256 provided, uint256 required);
 
     // ============================================================================
     // EXTERNAL FUNCTIONS — State-changing
@@ -75,6 +84,10 @@ interface ILabNFT {
     /// @param newBaseURI The new base URI.
     function setBaseURI(string calldata newBaseURI) external;
 
+    /// @notice Updates the public-mint fee (in wei).
+    /// @param newFee The new fee in wei. Pass 0 to disable the fee.
+    function setMintFee(uint256 newFee) external;
+
     /// @notice Withdraws all ETH held by the contract to the caller.
     function withdraw() external;
 
@@ -97,6 +110,9 @@ interface ILabNFT {
 
     /// @notice Returns the next tokenId that will be assigned by a public sequential mint.
     function nextTokenId() external view returns (uint256);
+
+    /// @notice Returns the current public-mint fee in wei.
+    function mintFeeWei() external view returns (uint256);
 
     /// @notice Returns the total number of tokens minted.
     function totalSupply() external view returns (uint256);

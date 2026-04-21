@@ -88,6 +88,8 @@ contract MoleculeOclDidRegistryFlowTest is Test {
         oclDerivationConfig.setFactory(address(onChainLabFactory));
         labNft.setDerivationConfig(address(oclDerivationConfig));
         onChainLabFactory.setDerivationConfig(address(oclDerivationConfig));
+        // This suite exercises DID-registry flows, not mint-fee economics — mint for free.
+        labNft.setMintFee(0);
 
         // Deploy registry
         MoleculeOclDidRegistry registryImpl = new MoleculeOclDidRegistry();
