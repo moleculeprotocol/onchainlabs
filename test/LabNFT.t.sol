@@ -13,6 +13,7 @@ import {ERC721} from "solady-0.1.26/src/tokens/ERC721.sol";
 import {LabNFT} from "src/NFT/LabNFT.sol";
 import {ILabNFT} from "src/interfaces/ILabNFT.sol";
 import {MockLabNFTV2} from "test/mock/MockLabNFTV2.sol";
+import {MockOclDerivationConfig} from "test/mock/MockOclDerivationConfig.sol";
 
 import {OnChainLabTestSetup} from "test/base/OnChainLabTestSetup.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
@@ -35,6 +36,7 @@ contract LabNFTTest is Test {
     event BaseURIUpdated(string newBaseURI);
     event Withdrawn(address indexed to, uint256 amount);
     event DerivationConfigUpdated(address indexed config);
+    event OclTransfer(bytes32 indexed oclId, address indexed from, address indexed to, uint256 tokenId);
 
     function setUp() public {
         admin = makeAddr("admin");
@@ -540,6 +542,34 @@ contract LabNFTTest is Test {
         assertEq(labNft.ownerOf(0), user2, "transfer failed");
         assertEq(labNft.balanceOf(user1), 0, "user1 balance should be 0");
         assertEq(labNft.balanceOf(user2), 1, "user2 balance should be 1");
+    }
+
+    function test_TransferFrom_EmitsOclTransferEvent() public {
+        MockOclDerivationConfig mockConfig = new MockOclDerivationConfig();
+        vm.prank(admin);
+        labNft.setDerivationConfig(address(mockConfig));
+
+        labNft.mint(user1);
+        bytes32 expectedOclId = labNft.oclIdOf(0);
+
+        vm.expectEmit(true, true, true, true, address(labNft));
+        emit OclTransfer(expectedOclId, user1, user2, 0);
+
+        vm.prank(user1);
+        labNft.transferFrom(user1, user2, 0);
+    }
+
+    function test_Mint_EmitsOclTransferEvent_WhenDerivationConfigSet() public {
+        MockOclDerivationConfig mockConfig = new MockOclDerivationConfig();
+        vm.prank(admin);
+        labNft.setDerivationConfig(address(mockConfig));
+
+        bytes32 expectedOclId = labNft.oclIdOf(0);
+
+        vm.expectEmit(true, true, true, true, address(labNft));
+        emit OclTransfer(expectedOclId, address(0), user1, 0);
+
+        labNft.mint(user1);
     }
 
     function test_SafeTransferFrom_Works() public {

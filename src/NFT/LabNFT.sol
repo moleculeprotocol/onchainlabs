@@ -179,6 +179,17 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     // INTERNAL OVERRIDES
     // ============================================================================
 
+    /// @notice Emits OCL-aware transfer metadata whenever a token lifecycle transfer occurs.
+    /// @dev Mirrors ERC-721 mint, transfer, and burn semantics whenever derivation config is available.
+    function _afterTokenTransfer(address from, address to, uint256 tokenId) internal override {
+        super._afterTokenTransfer(from, to, tokenId);
+
+        IOclDerivationConfig config = derivationConfig;
+        if (address(config) == address(0)) return;
+
+        emit OclTransfer(OclIdLib.deriveEvmOclId(config.accountOf(tokenId), tokenId), from, to, tokenId);
+    }
+
     /// @notice UUPS authorization hook for implementation upgrades.
     /// @dev Restricted to UPGRADER_ROLE.
     function _authorizeUpgrade(address) internal override onlyRole(UPGRADER_ROLE) {}

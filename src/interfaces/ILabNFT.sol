@@ -21,6 +21,10 @@ interface ILabNFT {
         address indexed account, bytes32 indexed oclId, uint256 indexed tokenId, bytes32 salt, uint256 canonicalChainId
     );
 
+    /// @notice Emitted when a LabNFT transfer lifecycle event touches a canonical OCL identity.
+    /// @dev Mirrors ERC-721 `Transfer` while attaching the canonical `oclId` for indexers.
+    event OclTransfer(bytes32 indexed oclId, address indexed from, address indexed to, uint256 tokenId);
+
     /// @notice Emitted when ETH is withdrawn from the contract.
     event Withdrawn(address indexed to, uint256 amount);
 
