@@ -33,7 +33,7 @@ contract MockOclDerivationConfig is IOclDerivationConfig {
     }
 
     function CANONICAL_CHAIN_ID() external pure returns (uint256) {
-        return 1;
+        return 8453;
     }
 
     function factory() external pure returns (address) {

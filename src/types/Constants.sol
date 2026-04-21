@@ -57,7 +57,7 @@ uint256 constant MODULE_TYPE_SIGNER = 6;
 uint32 constant MAX_NONCE_INCREMENT_SIZE = 10;
 
 // --- OCL identity constants ---
-uint256 constant CANONICAL_CHAIN_ID = 1;
+uint256 constant CANONICAL_CHAIN_ID = 8453;
 uint8 constant OCL_ID_VERSION_1 = 0x01;
 uint8 constant OCL_ID_NAMESPACE_EVM = 0x01;
 uint8 constant OCL_ID_NAMESPACE_SVM = 0x02;
@@ -74,8 +74,6 @@ string constant MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION = "1";
 bytes32 constant DID_REGISTRY_PROVIDER_ODF = keccak256("odf");
 bytes32 constant DID_REGISTRY_SUBJECT_ACCOUNT = keccak256("account");
 bytes32 constant DID_REGISTRY_SUBJECT_DATA_ROOM = keccak256("data_room");
-
-bytes32 constant DID_REGISTRY_SUBJECT_ANNOUNCEMENTS = keccak256("announcements");
 
 bytes32 constant DID_REGISTRY_LINK_DID_REQUEST_TYPEHASH = keccak256(
     "LinkDidRequest(bytes32 oclId,bytes32 provider,bytes32 subject,string did,bytes32 requestId,uint256 deadline)"
