@@ -95,3 +95,59 @@ implementation = "0x0000000000000000000000000000000000000000"
 router = "0x0000000000000000000000000000000000000000"
 beacon = "0x0000000000000000000000000000000000000000"
 deployer = "0x0000000000000000000000000000000000000000"
+
+# ==============================================================================
+# BASE SEPOLIA (Chain ID: 84532)
+#
+# All addresses MUST be byte-identical to [sepolia] to preserve cross-chain
+# deterministic CREATE2 addresses. Do NOT change any value independently.
+# ==============================================================================
+
+[84532] # base_sepolia
+endpoint_url = "${BASE_SEPOLIA_RPC}"
+
+[84532.address]
+
+# ---------------------------------------------------------------------------
+# External protocol singletons [External]
+# ---------------------------------------------------------------------------
+entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"         # [External] ERC-4337 EntryPoint v0.7 singleton
+erc6551_registry = "0x000000006551c19487814612e58FE06813775758"    # [External] ERC-6551 Registry singleton (MUST be deployed)
+
+# ---------------------------------------------------------------------------
+# Molecule-controlled — ongoing operational roles
+# ---------------------------------------------------------------------------
+beacon_owner = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"                     # [Molecule] Owns OnChainLabBeacon
+molecule_registry_attestor = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"        # [Molecule] Trusted ERC-7484 attestor
+molecule_ocl_did_registry_admin = "0xc60B3c17e6b7008Ba4121097A0F789fcB0377eD1"   # [Molecule] DEFAULT_ADMIN + UPGRADER on MoleculeOclDidRegistry
+molecule_ocl_did_registry_relayer = "0x44a1aA4D42d2b44948dCeAddb3ecee2Cce7a64Af" # [Molecule] RELAYER_ROLE on MoleculeOclDidRegistry
+odf_co_attest_verifier_admin = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"      # [Molecule] DEFAULT_ADMIN on OdfCoAttestVerifier
+odf_molecule_attester = "0x5313923aD84C07D572cf2C3ac4F52a893C2e4a4F"             # [Molecule] Signs EIP-712 co-attestations
+
+# ---------------------------------------------------------------------------
+# Molecule-controlled — CREATE2 deterministic deployment params
+# ---------------------------------------------------------------------------
+lab_nft_admin = "0x1b1931bc85642dAD70F6c9eBDc2546348Ee1F1E6"           # [Molecule] DEFAULT_ADMIN + UPGRADER on LabNFT
+factory_configurator = "0xBA47f7a5ffC2Febfc3800c4E46d493DeC04C4aA8"     # [Molecule] [Ephemeral] Calls setDerivationConfig() once
+derivation_config_owner = "0x8B4CC629419161913ebd1987914B23fc722c020E"  # [Molecule] [Ephemeral] Calls setFactory() once
+
+# ---------------------------------------------------------------------------
+# Kamu-controlled
+# ---------------------------------------------------------------------------
+odf_kamu_attester = "0x4F28C344853CAc9dD6C397404c2D3d17A4cC3AED"   # [Kamu] Signs ECDSA co-attestations
+
+# ---------------------------------------------------------------------------
+# Deployed contracts (were 0x0 — script deployed fresh).
+# ---------------------------------------------------------------------------
+erc7484_registry = "0xe20BE879fC1c9Ae82B28e421115d79B595eAe2d9"
+lab_nft = "0xfE1Deaa8Ca7D27d7596edbDB549AA3C427010c55"
+root_validator = "0x53F882182379F870d5Ff18E339d62cD6a79a66f0"
+
+# ---------------------------------------------------------------------------
+# Script-managed — written after successful Base Sepolia deploy.
+# ---------------------------------------------------------------------------
+factory = "0xeFDa69c3722b7822E6c4CDa714d5Ee9091680ebA"
+implementation = "0x226A29eC690652D1537d22b093538ABE42867B53"
+router = "0xfDD8bd892990dD162a4b7780EdB27E8D55cECd7B"
+beacon = "0xc094A37BDA297EC0415466EFbEef31C503F026Ff"
+deployer = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"

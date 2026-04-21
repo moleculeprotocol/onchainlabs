@@ -12,6 +12,7 @@ ignored_warnings_from = ["dependencies/"] # Necessary for solc 0.8.33, as Forge 
 
 [etherscan]
 sepolia = { key = "${ETHERSCAN_API_KEY}" }
+base_sepolia = { key = "${BASESCAN_API_KEY}", url = "https://api-sepolia.basescan.org/api", chain = 84532 }
 
 [dependencies]
 forge-std = "1.12.0"
