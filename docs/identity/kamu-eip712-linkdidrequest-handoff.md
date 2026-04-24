@@ -5,6 +5,8 @@ Quick-start to validate your EIP-712 implementation against our `MoleculeOclDidR
 - [`be-did-linking-implementation-guide.md`](./be-did-linking-implementation-guide.md) — full BE implementation reference
 - [`be-did-linking-eip712-fixtures.md`](./be-did-linking-eip712-fixtures.md) — complete hash/signature fixtures with reproduction commands
 
+> **Validation is entirely offline.** Every hash and signature below is reproducible with local `cast keccak` / `cast abi-encode` / `cast wallet sign` / `cast wallet verify` commands. No RPC, no deployed-contract interaction, no testnet funds required. The only optional on-chain call is the EIP-5267 cross-check in §1, purely a nice-to-have.
+
 ## 1. EIP-712 domain (Registry)
 
 | Field | Value |
@@ -16,7 +18,7 @@ Quick-start to validate your EIP-712 implementation against our `MoleculeOclDidR
 
 **Base Sepolia proxy:** `0x4F161EFABB094cB66791EE70b57ec9558e932230`
 
-The registry implements **EIP-5267** — call `eip712Domain()` on the deployed contract to get `(fields, name, version, chainId, verifyingContract, salt, extensions)` directly and cross-check your domain construction against a live source of truth. No need to trust our constants.
+**Optional on-chain cross-check.** The registry implements **EIP-5267** — you *can* call `eip712Domain()` on the deployed contract to get `(fields, name, version, chainId, verifyingContract, salt, extensions)` directly and verify our domain values against a live source of truth. Not required to validate your implementation; the offline fixture in §4 is sufficient.
 
 Source: `src/identity/MoleculeOclDidRegistry.sol:111`, `src/types/Constants.sol:71-72`.
 
@@ -107,7 +109,7 @@ cast keccak $(cast abi-encode "f(bytes32,bytes32,bytes32,bytes32,bytes32,bytes32
 
 | Role | Label | Private key | Address |
 |---|---|---|---|
-| Kamu attester | `"kamu-attester"` | `0x42f3......b601` (provided by Phill separately) | `0xcb687F3f6Ae1fF2E65CfA6423c533E0Fc82FB356` |
+| Kamu attester | `"kamu-attester"` | `0x42f3bebeb03afa3f14440c6837fa653a84e76bb74d62856227a97f3ee487b601` | `0xcb687F3f6Ae1fF2E65CfA6423c533E0Fc82FB356` |
 
 > **You do not need the Molecule attester or relayer keys for this validation.** Molecule signs the `CoAttestationBinding` (different struct, different domain — see guide §11) and submits the `linkDid` transaction from the relayer (guide §12); neither is Kamu's responsibility. If you later want to simulate Molecule's side locally, the Molecule-attester **test** key can be requested from Phill.
 
