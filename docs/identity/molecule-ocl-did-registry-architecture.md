@@ -63,11 +63,11 @@ interface IDidVerifier {
 
 Then:
 
-4. `requestHash = _hashRequest(req)` (EIP-712 struct hash)
+4. `requestHash = _hashTypedDataV4(_hashRequest(req))` (full domain-bound EIP-712 digest)
 5. Resolve verifier by `verifier[req.provider][req.subject]`
-6. Call `tier = verifier.verify(requestHash, proof, attestations)`
-7. Compute `proofHash = keccak256(proof)`
-8. Mark replay consumed: `usedRequestId[requestId] = true`
+6. Compute `proofHash = keccak256(proof)`
+7. Mark replay consumed: `usedRequestId[requestId] = true`
+8. Call `tier = verifier.verify(requestHash, proof, attestations)`
 9. Upsert DID record + emit events
 
 This preserves CEI ordering for verification and replay semantics.
@@ -108,6 +108,21 @@ keccak256(
 )
 ```
 
+### Domain-bound request hash
+
+The registry does **not** pass the bare struct hash to the verifier. It first applies the registry EIP-712 domain:
+
+```solidity
+bytes32 requestHash = _hashTypedDataV4(_hashRequest(req));
+```
+
+This binds the request to:
+
+- name = `"MoleculeOclDidRegistry"`
+- version = `"1"`
+- `block.chainid`
+- `address(this)` (the registry proxy)
+
 ### Proof hash
 
 - `proofHash = keccak256(proof)` is computed by the registry and stored in `DidLinkRecord`.
@@ -124,6 +139,9 @@ keccak256(
 - Signer roles resolved by recovered address, not array position.
 - Exactly two attestations required; missing/duplicate signers revert.
 - `kamuAttester != moleculeAttester` enforced in constructor and setters.
+- Because `requestHash` includes `subject` and `did`, separate `account` and `data_room` links require
+  separate request hashes and separate proof/attestation bundles when upstream signing covers the full
+  `LinkDidRequest`.
 
 Return value on success:
 

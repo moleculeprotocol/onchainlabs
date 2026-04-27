@@ -30,7 +30,7 @@ Each LabNFT token has a deterministic Token Bound Account (TBA) derived from:
 TBA address = CREATE2(
     registry,
     canonicalSalt,       // = keccak256(DOMAIN, labNftContract, tokenId)
-    bytecode             // embeds (canonicalChainId=1, labNftContract, tokenId, router)
+    bytecode             // embeds (canonicalChainId=8453, labNftContract, tokenId, router)
 )
 ```
 
@@ -39,7 +39,7 @@ For the **same tokenId** to produce the **same TBA address** on two chains, all 
 - `router` — same address on both chains (deploy via CREATE2)
 - `labNftContract` — same address on both chains (deploy proxy via CREATE2)
 - `tokenId` — must be assigned to the same owner on both chains
-- `canonicalChainId` — hardcoded to `1`, already chain-agnostic
+- `canonicalChainId` — hardcoded to `8453` (Base), already chain-agnostic
 
 The first three are solved by deploying all infrastructure at identical addresses using CREATE2. The fourth — ensuring the same `tokenId → owner` mapping — is the problem this guide addresses.
 

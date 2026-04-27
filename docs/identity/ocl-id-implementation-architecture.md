@@ -62,7 +62,7 @@ This binds account derivation to the NFT contract + token id under a versioned d
 - `salt = deriveCanonicalSalt(LAB_NFT, tokenId)`
 - `account = REGISTRY.account(ROUTER, salt, CANONICAL_CHAIN_ID_VALUE, LAB_NFT, tokenId)`
 
-Where `CANONICAL_CHAIN_ID_VALUE` is immutable and set to `1` via `CANONICAL_CHAIN_ID`.
+Where `CANONICAL_CHAIN_ID_VALUE` is immutable and set to `8453` (Base) via `CANONICAL_CHAIN_ID`.
 
 ### Why this matters
 

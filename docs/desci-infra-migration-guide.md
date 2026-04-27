@@ -1,33 +1,92 @@
 # desci-infra Migration Guide: IPNFT to OnChainLabs
 
 > Migration guide for updating `desci-infra` to work with the OnChainLabs smart contract system.
-> Produced 2026-04-07.
+> Produced 2026-04-13.
 
 ---
 
 ## Table of Contents
 
-1. [Executive Summary](#executive-summary)
-2. [Identifier Model Change](#identifier-model-change)
-3. [Current vs Future Data Flow](#current-vs-future-data-flow)
-4. [Migration Scope Overview](#migration-scope-overview)
-5. [Required Changes](#required-changes)
+1. [What is OnChainLabs?](#what-is-onchainlabs)
+2. [Executive Summary](#executive-summary)
+3. [Identifier Model Change](#identifier-model-change)
+4. [Current vs Future Data Flow](#current-vs-future-data-flow)
+5. [Migration Scope Overview](#migration-scope-overview)
+6. [Required Changes](#required-changes)
    - [Phase 1: GraphQL Schema](#phase-1-graphql-schema)
    - [Phase 2: Kamu GraphQL Queries & Mutations](#phase-2-kamu-graphql-queries--mutations)
    - [Phase 3: KamuClient Service](#phase-3-kamuclient-service)
    - [Phase 4: Kamu Response Mapper](#phase-4-kamu-response-mapper)
    - [Phase 5: DynamoDB Whitelist Client](#phase-5-dynamodb-whitelist-client)
    - [Phase 6: Address Normalizer](#phase-6-address-normalizer)
-   - [Phase 7: EVM Tokenization Resolvers](#phase-7-evm-tokenization-resolvers)
-   - [Phase 8: Data Room Resolvers](#phase-8-data-room-resolvers)
-   - [Phase 9: Database & Prisma Schema](#phase-9-database--prisma-schema)
-   - [Phase 10: IPNFT Events Lambda](#phase-10-ipnft-events-lambda)
-   - [Phase 11: Generated Types & Codegen](#phase-11-generated-types--codegen)
-   - [Phase 12: Tests, Mocks, Fixtures](#phase-12-tests-mocks-fixtures)
-6. [Recommended Changes](#recommended-changes)
-7. [Migration Sequencing](#migration-sequencing)
-8. [Open Questions / External Dependencies](#open-questions--external-dependencies)
-9. [Risk Assessment](#risk-assessment)
+   - [Phase 7: Data Room Resolvers](#phase-7-data-room-resolvers)
+   - [Phase 8: Database & Prisma Schema](#phase-8-database--prisma-schema)
+   - [Phase 9: OCL Events Lambda](#phase-9-ocl-events-lambda)
+   - [Phase 10: Generated Types & Codegen](#phase-10-generated-types--codegen)
+   - [Phase 11: Tests, Mocks, Fixtures](#phase-11-tests-mocks-fixtures)
+   - [Phase 12: Announcement Event Lambda](#phase-12-announcement-event-lambda)
+   - [Phase 13: IPT Events Lambda](#phase-13-ipt-events-lambda)
+7. [Recommended Changes](#recommended-changes)
+8. [Migration Sequencing](#migration-sequencing)
+9. [Open Questions / External Dependencies](#open-questions--external-dependencies)
+10. [Risk Assessment](#risk-assessment)
+
+---
+
+## What is OnChainLabs?
+
+OnChainLabs (OCL) is a smart contract system that replaces IPNFT as the on-chain identity layer for the Molecule Protocol. It creates a **modular smart account** for each project, bound to an NFT, with decentralized identity (DID) linkage connecting on-chain accounts to off-chain resources like data rooms and announcements.
+
+### Core Contracts
+
+| Contract | Role |
+|---|---|
+| **LabNFT** | An ERC-721 token. Each minted token represents a project identity. Deployed as a UUPS-upgradeable proxy. |
+| **OnChainLab Account** | A smart account (ERC-6551 token-bound account) deterministically derived from each LabNFT tokenId. This is the project's on-chain "wallet" — it can hold assets, execute transactions, and validate signatures. Combines ERC-6551 (token-binding), ERC-4337 (account abstraction), and ERC-7579 (modular execution). |
+| **OnChainLabFactory** | Creates LabNFT + Account pairs. The primary entry point is `mintAndCreateAccount(to)`, which mints a LabNFT to the given address and deterministically deploys the bound smart account in one transaction. |
+| **MoleculeOclDidRegistry** | Links DIDs (Decentralized Identifiers) to `oclId`s. This is how on-chain identities connect to off-chain resources — each project's data room and account are represented as DIDs linked to the project's `oclId` via this registry. Uses EIP-712 signed requests submitted by a trusted relayer. |
+
+### How It Fits Together
+
+```
+LabNFT (mint) → tokenId
+                  ↓
+         OnChainLabFactory (deterministic CREATE2)
+                  ↓
+         OnChainLab Account (address derived from tokenId)
+                  ↓
+         oclId = pack(version, namespace, tokenId, accountAddress)
+                  ↓
+         MoleculeOclDidRegistry (link DIDs to oclId)
+           ├── did:account   → project wallet identity
+           ├── did:data_room → project data room
+           └── did:announcements → project announcements
+```
+
+Because the account address is **deterministic** from the tokenId (via CREATE2 + canonical salt), the `oclId` is also deterministic — it can be computed off-chain without any contract calls once you know the tokenId and the factory's derivation parameters.
+
+### Canonical Chain ID
+
+All OCL identities use `CANONICAL_CHAIN_ID = 8453` (Base) for deterministic address derivation, regardless of which chain the contracts are deployed on. This means:
+
+- The `OclIdentityCreated` event always emits `canonicalChainId = 8453`
+- The OnChainLab account's `owner()` function returns `address(0)` when `block.chainid != 8453` — this is a security feature for cross-chain protection
+- **On testnets (e.g., Sepolia, chainId=11155111):** ownership must be checked via `LabNFT.ownerOf(tokenId)`, not via the account contract's `owner()` method
+- The oclId itself always uses Base derivation parameters, ensuring the same oclId maps to the same identity across all chains
+
+### Sepolia Deployment (Current)
+
+The full contract suite is deployed on Sepolia. These are the addresses the OCL events lambda will need for webhook configuration:
+
+| Contract | Sepolia Address |
+|---|---|
+| OnChainLabFactory | `0xE274a20D3552abB541893ed237872C28a5a3Ce84` |
+| LabNFT (proxy) | `0xec9500DeC845c31c471f7F8dBb17E72d9D271a21` |
+| MoleculeOclDidRegistry (proxy) | `0x4D1513D92360fC42a44d5050c5db8E539C0fC894` |
+| ERC-6551 Registry | `0x000000006551c19487814612e58FE06813775758` |
+| ERC-4337 EntryPoint | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` |
+
+> **Note:** Mainnet addresses will differ. These addresses are deterministic per-chain via CREATE2 — they depend on the same constructor args and salts but produce different addresses on different chain IDs.
 
 ---
 
@@ -250,13 +309,6 @@ All `ipnftId` parameters in this schema (lines 101, 109, 114, 139) must become `
 **Current:** Returns `ipnftUid` in the result type.
 **Must become:** Return `oclId`.
 
-#### 1.8 Query: `getIptTermsMessage` ==Check==
-
-**Line 17 current:** `getIptTermsMessage(agreementCid: String!, ipnftId: String!, chainId: Int!)`
-**Must become:** `getIptTermsMessage(agreementCid: String!, oclId: String!, chainId: Int!)`
-
-**Implementation note:** The IPT terms message currently includes the literal text `"As an IP token holder of IPNFT #${ipnftId}"`. This human-readable message format must change to reference OCL instead. See [Phase 7](#phase-7-evm-tokenization-resolvers).
-
 ---
 
 ### Phase 2: Kamu GraphQL Queries & Mutations
@@ -459,9 +511,12 @@ The DynamoDB whitelist table uses `ipnftUid` as the partition key for storing:
 **Must become:** Either:
 - **Option A (recommended):** Remove `normalizeIpnftUid` entirely. Replace with a `validateOclId(oclId: string): string` function that:
   - Validates the string is a 66-char hex string (`0x` + 64 hex chars)
-  - Validates version byte is non-zero
-  - Validates namespace byte is non-zero
+  - Validates version byte equals `0x01` (current version)
+  - Validates namespace byte equals `0x01` (EVM)
+  - Validates the embedded address is non-zero
   - Returns lowercase-normalized hex
+  
+  > **Note:** The on-chain `isStructurallyValid()` uses a lenient check (version != 0 && namespace != 0) for forward compatibility with future versions/namespaces. For the backend, strict validation (`version == 0x01 && namespace == 0x01`) is preferred since desci-infra only handles EVM v1 identities.
 
 - **Option B:** Keep `normalizeIpnftUid` for backward compatibility during transition, add `normalizeOclId` alongside it.
 
@@ -469,85 +524,7 @@ The DynamoDB whitelist table uses `ipnftUid` as the partition key for storing:
 
 ---
 
-### Phase 7: EVM Tokenization Resolvers ==CHECK==
-
-**File:** `lambda/appsync-resolver-evm-tokenization/resolvers/ipnft-resolvers.ts`
-
-#### 7.1 `handleSignoffMetadata` (line 71)
-
-**Current:** Takes `ipnftId: string`, passes to `cryptoService.signAuthorizationMessage(minter, to, ipnftId, tokenURI)`.
-
-**Must become:** Takes `oclId: string`. The authorization message signature generation must use `oclId`. This changes the signed message format — **frontend must generate matching signatures**.
-
-**Implementation note:** The signoff flow currently creates a signature that authorizes minting. With OnChainLabs, minting goes through the factory (`mintAndCreateAccount`), not through an IPNFT contract. The entire signoff flow may need redesigning depending on how the frontend minting UX changes. Flag this as a design decision.
-
-#### 7.2 `handleGenerateImageUploadUrl` (line 496)
-
-**Current:** Uses `ipnftId` for S3/Filebase folder organization: files stored under `ipnft-{ipnftId}/`.
-
-**Must become:** Uses `oclId` for folder organization: `ocl-{oclId}/` or similar.
-
-**Migration note:** Existing files stored under `ipnft-{id}/` paths in Filebase will remain accessible at their current CIDs. New files will be organized under the new path convention. No migration of existing Filebase content is needed since files are referenced by CID, not path.
-
-#### 7.3 `handleUploadMetadataWithImageKey` (line 556)
-
-Same as above — change folder organization key from `ipnftId` to `oclId`.
-
-#### 7.4 `handleGenerateAssignmentAgreement` (line 341)
-
-**Current (line 391):** Uses `BigInt(parsedProjectData.ipnftId) > MAX_UINT128` to determine if this is a POI-based IPNFT.
-
-**Must become:** The POI detection logic must change. With `oclId`, the identifier is a bytes32, not a numeric token ID. The POI/non-POI distinction may need a different signal (e.g., a flag in the request, or a different derivation).
-
-**Implementation note:** This is a semantic change. The `ipnftId > uint128` check was a convention — `oclId` doesn't have this numeric comparison property. Clarify with the product team how POI vs research projects will be distinguished in the OnChainLabs model.
-
-**File:** `lambda/appsync-resolver-evm-tokenization/resolvers/ipt-resolvers.ts`
-
-#### 7.5 `handleGetIptTermsMessage` (line 251)
-
-**Current (line 272):** Generates message: `"As an IP token holder of IPNFT #${ipnftId}, I accept all terms..."`
-
-**Must become:** Update the message template to reference OCL identity: `"As an IP token holder of OCL #${oclId}, I accept all terms..."` (or whatever the product team decides the human-readable format should be).
-
-**Breaking change:** This changes the EIP-712 / terms message that users sign. The frontend must generate matching messages. Both frontend and backend must update simultaneously.
-
-**File:** `lambda/appsync-resolver-evm-tokenization/index.ts`
-
-#### 7.6 Lambda Handler Switch Cases (lines 304-368)
-
-All `args` destructuring that extracts `ipnftId` must extract `oclId` instead:
-
-```typescript
-// Current
-case "signoffMetadata": {
-  const { ipnftId, tokenURI, chainId, minter, to, termsSignature } = args;
-  ...
-}
-
-// Must become
-case "signoffMetadata": {
-  const { oclId, tokenURI, chainId, minter, to, termsSignature } = args;
-  ...
-}
-```
-
-Same for `getIptTermsMessage`, `generateImageUploadUrl`, `uploadMetadataWithImageKey`.
-
-**File:** `lambda/appsync-resolver-evm-tokenization/utils/input-validator.ts`
-
-#### 7.7 Input Validators
-
-All validation schemas that include `ipnftId` must change to `oclId`:
-- `validateUploadMetadataWithImageKeyInput` (line 131-133)
-- `validateSignoffMetadataInput` (line 141-149)
-- `validateGetIptTermsMessageInput` (line 210-213) — `agreementCid` + `ipnftId` + `chainId` → `oclId`
-- Assignment agreement data validation (line 296, 304, 312, 322)
-
-Add `oclId` format validation: must be a valid 66-char hex string with non-zero version and namespace bytes.
-
----
-
-### Phase 8: Data Room Resolvers
+### Phase 7: Data Room Resolvers
 
 **File:** `lambda/appsync-resolver-labs-lambda/resolvers/index.ts`
 
@@ -579,7 +556,7 @@ The Labs Lambda handler that dispatches to `DataRoomResolvers` methods extracts 
 
 ---
 
-### Phase 9: Database & Prisma Schema
+### Phase 8: Database & Prisma Schema
 
 **File:** `prisma/schema.prisma`
 
@@ -594,23 +571,15 @@ The `ipnft` model uses a generic `id String @id` primary key. The `id` is an opa
 
 **Required change:** Keep the `ipnft` model, add a new model for OCL so OCL events can be tracked.
 
-IGNORE, OLD:
-**Required change:** If the token model is being replaced entirely (LabNFT instead of IPNFT), consider:
-1. Renaming the `ipnft` model to something neutral (e.g., `nft_token` or `lab_nft`) or keeping `ipnft` and adding a new `lab_nft` model
-2. Adding an `ocl_id` column (bytes32 hex string) to the token model for direct lookups
-
-**Implementation note:** The database is used by the `ipnft-events-lambda` to store minting/transfer data. If OnChainLabs events will be processed by a new lambda (or the same one), the schema needs to accommodate the new data. See [Phase 10](#phase-10-ipnft-events-lambda). Review `lambda/common/repositories/ipnft-repository.ts` to understand what value is currently written to the `id` field — that code determines the migration path.
+**Implementation note:** The database is used by the `ipnft-events-lambda` to store minting/transfer data. If OnChainLabs events will be processed by a new lambda (or the same one), the schema needs to accommodate the new data. See [Phase 9](#phase-9-ocl-events-lambda). Review `lambda/common/repositories/ipnft-repository.ts` to understand what value is currently written to the `id` field — that code determines the migration path.
 
 **Migration:** Keep the existing schema and add new columns/models rather than renaming.
 
-IGNORE, OLD:
-**Migration:** A Prisma migration to add an `ocl_id` column, or to use `oclId` as the `id` value for new OnChainLabs records. If existing IPNFT data should be preserved alongside new OnChainLabs data, keep the existing schema and add new columns/models rather than renaming.
-
 ---
 
-### Phase 10: OCL Events Lambda (New Infrastructure)
+### Phase 9: OCL Events Lambda (New Infrastructure)
 
-#### 10.1 Current IPNFT Events Lambda — No Changes
+#### 9.1 Current IPNFT Events Lambda — No Changes
 
 **File:** `lambda/ipnft-events-lambda/index.ts`
 
@@ -623,7 +592,7 @@ For reference, `handleNewIpnft()` (in `lambda/common/services/ipnft-service.ts`)
 
 It does **not** create a Kamu project. Kamu project creation is a separate operation triggered by the `createProject` mutation in the AppSync Labs resolver (`lambda/appsync-resolver-labs-lambda/resolvers/index.ts`), which calls `kamuClient.createProjectV2()` after auth and on-chain ownership verification.
 
-#### 10.2 New `ocl-events-lambda` — Required
+#### 9.2 New `ocl-events-lambda` — Required
 
 A new lambda must be created to process OnChainLabs contract events. This is additive infrastructure — it does not modify or replace the existing `ipnft-events-lambda`.
 
@@ -634,24 +603,83 @@ A new lambda must be created to process OnChainLabs contract events. This is add
 
 **Key events to index from OnChainLabs contracts:**
 
-| Event | Contract | Purpose |
-|---|---|---|
-| `AccountProvisioned(tokenId, account, initiator, mintedInSameTx)` | OnChainLabFactory | New account created |
-| `OclIdentityCreated(account, oclId, tokenId, salt, canonicalChainId)` | LabNFT | Canonical oclId assigned — **primary indexing event** |
-| `DidLinked(oclId, provider, subject, did, ...)` | MoleculeOclDidRegistry | DID linked to account |
-| ERC-721 `Transfer(from, to, tokenId)` | LabNFT | Ownership change |
+| Event | Contract | Priority | Purpose |
+|---|---|---|---|
+| `OclIdentityCreated(account, oclId, tokenId, salt, canonicalChainId)` | LabNFT | **Critical** | Canonical oclId assigned — **primary indexing event** |
+| `AccountProvisioned(tokenId, account, initiator, mintedInSameTx)` | OnChainLabFactory | **Critical** | New account created |
+| `DidLinked(oclId, provider, subject, did, didHash, version, tier, requestHash, proof, attestations)` | MoleculeOclDidRegistry | **Critical** | DID linked to oclId |
+| `DidDeactivated(oclId, provider, subject, didHash, version, requestId)` | MoleculeOclDidRegistry | **Critical** | DID revoked/deactivated |
+| ERC-721 `Transfer(from, to, tokenId)` | LabNFT | **High** | Ownership change |
+| `Mint(to, tokenId)` | LabNFT | Medium | New LabNFT minted |
+| `VerifierSet(provider, subject, verifier)` | MoleculeOclDidRegistry | Low | Admin: DID verifier configured |
+| `RelayerUpdated(oldRelayer, newRelayer)` | MoleculeOclDidRegistry | Low | Admin: relayer address rotated |
+| `DerivationConfigSet(derivationConfig)` | MoleculeOclDidRegistry | Low | Admin: derivation config bound |
+| `DerivationConfigBound(config, configurator)` | OnChainLabFactory | Low | Admin: factory derivation config bound |
+
+#### Event ABI Signatures (for webhook decoding)
+
+```solidity
+// LabNFT
+event OclIdentityCreated(
+    address indexed account,
+    bytes32 indexed oclId,
+    uint256 indexed tokenId,
+    bytes32 salt,
+    uint256 canonicalChainId
+);
+
+event Mint(address indexed to, uint256 indexed tokenId);
+
+// OnChainLabFactory
+event AccountProvisioned(
+    uint256 indexed tokenId,
+    address indexed account,
+    address indexed initiator,
+    bool mintedInSameTx
+);
+
+// MoleculeOclDidRegistry
+event DidLinked(
+    bytes32 indexed oclId,
+    bytes32 indexed provider,
+    bytes32 subject,
+    string did,
+    bytes32 didHash,
+    uint64 version,
+    VerificationTier tier,  // enum: 0 = ONCHAIN_VERIFIED, 1 = CO_ATTESTED
+    bytes32 requestHash,
+    bytes proof,
+    LinkDidAttestation[] attestations
+);
+
+event DidDeactivated(
+    bytes32 indexed oclId,
+    bytes32 indexed provider,
+    bytes32 indexed subject,
+    bytes32 didHash,
+    uint64 version,
+    bytes32 requestId
+);
+```
+
+> **Note on `canonicalChainId`:** The `OclIdentityCreated` event always emits `canonicalChainId = 8453` (Base), even when the contracts are deployed on Sepolia. See [What is OnChainLabs? > Canonical Chain ID](#canonical-chain-id) for implications.
+
+**Webhook target addresses (Sepolia):**
+- **LabNFT:** `0xec9500DeC845c31c471f7F8dBb17E72d9D271a21` — emits `OclIdentityCreated`, `Mint`, `Transfer`
+- **OnChainLabFactory:** `0xE274a20D3552abB541893ed237872C28a5a3Ce84` — emits `AccountProvisioned`
+- **MoleculeOclDidRegistry:** `0x4D1513D92360fC42a44d5050c5db8E539C0fC894` — emits `DidLinked`, `DidDeactivated`
 
 **Implementation note:** Kamu project creation for OnChainLabs projects will follow the same pattern as today — it is triggered by an explicit `createProject` API call (the AppSync mutation), not by the events lambda. The OCL events lambda's role is limited to persisting event data and optional CMS registration, mirroring the IPNFT events lambda's scope.
 
 **Infrastructure required:**
-- New Alchemy webhook configuration targeting OnChainLabs contract addresses (Factory, LabNFT, DID Registry)
+- New Alchemy webhook configuration targeting the three contract addresses above
 - New SQS queue for OCL events
 - New CDK stack or extension in `lib/` for the lambda, queue, and webhook integration
-- ABI definitions for OnChainLabs event decoding
+- ABI definitions for OnChainLabs event decoding (full Solidity signatures provided above; compiled ABIs available from the OnChainLabs repo's `out/` directory after `forge build`)
 
 ---
 
-### Phase 11: Generated Types & Codegen
+### Phase 10: Generated Types & Codegen
 
 **File:** `graphql/generated/gql/graphql.ts`, `graphql/generated/gql/gql.ts`
 
@@ -665,9 +693,9 @@ These files are auto-generated. This will regenerate:
 
 ---
 
-### Phase 12: Tests, Mocks, Fixtures
+### Phase 11: Tests, Mocks, Fixtures
 
-#### 12.1 Test Files to Update
+#### 11.1 Test Files to Update
 
 All test files that use `ipnftUid` or `ipnftId` in mock data:
 
@@ -679,7 +707,7 @@ All test files that use `ipnftUid` or `ipnftId` in mock data:
 | `test/fixtures/webhook-payloads.ts` | If IPNFT webhook payloads, add OCL equivalents |
 | `test/unit/lambda/ipnft-events/` | Keep for legacy, add OCL event tests |
 
-#### 12.2 Mock Data Format Change
+#### 11.2 Mock Data Format Change
 
 **Current mock `ipnftUid`:** `"0xcaD88677CA87a7815728C72D74B4ff4982d54Fc1_3"`
 
@@ -689,17 +717,17 @@ Tests should use realistic `oclId` values computed with the actual derivation lo
 
 ---
 
-### Phase 13: Announcement Event Lambda
+### Phase 12: Announcement Event Lambda
 
 **File:** `lambda/announcement-event-lambda/index.ts`
 
-#### 13.1 DynamoDB Lookup by `ipnftUid` (line 78-106)
+#### 12.1 DynamoDB Lookup by `ipnftUid` (line 78-106)
 
 **Current:** `getIpNftMetadata(ipnftUid)` queries DynamoDB using `ipnftUid` as the partition key.
 
 **Must become:** Query using `oclId` as the key. The `ipnft_uid` field returned by the Kamu client lambda (line 213: `kamuAnnouncement.ipnft_uid`) will become whatever Kamu's new field name is (likely `ocl_id`).
 
-#### 13.2 Share Link Construction (lines 219-238)
+#### 12.2 Share Link Construction (lines 219-238)
 
 **Current:**
 ```typescript
@@ -716,7 +744,7 @@ const shareLink = `${baseURL}/labs/${oclId}/updates${filePath}`;
 
 **Implementation note:** This is a **frontend URL routing change**. The frontend must also update its route patterns to accept `oclId` instead of a numeric `ipnftId` in the URL path. Coordinate with the frontend team on the final URL format.
 
-#### 13.3 Kamu Announcement Response Type
+#### 12.3 Kamu Announcement Response Type
 
 **File:** `lambda/common/types/kamu.ts` (or equivalent)
 
@@ -726,11 +754,11 @@ The `RawAnnouncement` interface validated in `kamu-mapper.ts` (line 766) lists `
 
 ---
 
-### Phase 14: IPT Events Lambda
+### Phase 13: IPT Events Lambda
 
 **File:** `lambda/ipt-events-lambda/index.ts`
 
-#### 14.1 Event Grouping by `ipnftId` (lines 74-104)
+#### 13.1 Event Grouping by `ipnftId` (lines 74-104)
 
 **Current:** `extractIpnftId()` reads `decodedEvent.args.ipnftId` from `TokensCreated` and `MoleculesCreated` events. Events are grouped by `ipnftId` via `groupEventsByIpnftId()`.
 
@@ -739,54 +767,6 @@ The `RawAnnouncement` interface validated in `kamu-mapper.ts` (line 766) lists `
 - A new event handler may be needed for OnChainLabs-based tokenization
 
 **Implementation note:** The existing contract remains unchanged for legacy projects, so keep this lambda as-is.
-
----
-
-### Phase 15: Telegram Integration ==POST LAUNCH?==
-
-**File:** `lambda/telegram-command-lambda/services/dynamo-service.ts`
-
-#### 15.1 DynamoDB Key Reference (line 71)
-
-**Current:** Uses `ipnftUid` as the DynamoDB partition key when updating `telegramChatId`:
-```typescript
-Key: { ipnftUid: item.ipnftUid }
-```
-
-**Must become:** Use `oclId` as the key:
-```typescript
-Key: { oclId: item.oclId }
-```
-
-**Implementation note:** The passphrase GSI (`passphraseIndex`) queries by passphrase and returns items that contain `ipnftUid`. After migration, returned items will contain `oclId` instead. The GSI itself doesn't need restructuring — only the partition key attribute name changes in the returned items.
-
-The `getTelegramChatId` function (line 105) queries by the `telegramChatIdIndex` GSI, which is keyed by `telegramChatId` — this GSI is unaffected by the identifier rename.
-
----
-
-### Phase 16: SPL/Solana Mollabs Processor ==PS IS DISCONTINUED==
-
-**File:** `lambda/spl-mollabs-processor/index.ts`, `types.ts`, `validation.ts`, `payload-handler.ts`
-
-#### 16.1 Assessment
-
-The SPL processor uses `ipnftUid` extensively but in a **different context** — it generates `ipnftUid` from `{ipnftContractAddress}_{mintAddressAsInteger}` for Solana SPL tokens.
-
-**Key question:** Will Solana-based projects also migrate to the `oclId` model? OnChainLabs is EVM-specific (namespace byte `0x01` = EVM). If Solana projects need similar treatment:
-- A Solana namespace (e.g., `0x02`) would need to be defined in the oclId spec
-- The SPL processor would derive `oclId` differently (Solana account address, not EVM TBA)
-
-**If Solana stays on `ipnftUid` for now:** No changes needed in this lambda. It operates independently.
-
-**If Solana migrates to `oclId`:** Extensive changes across:
-- `generateIpnftUid()` → `deriveOclId()` with Solana-specific derivation
-- `ProcessedSPLTokenData` type: `ipnftUid` → `oclId`
-- `WhitelistEntry` type
-- `validateProjectParams()` in `validation.ts` (line 624)
-- All DynamoDB operations using `ipnftUid` as key
-- All Kamu project creation calls
-
-**Recommendation:** Treat SPL migration as a **separate workstream**. The EVM migration can proceed independently.
 
 ---
 
@@ -831,10 +811,9 @@ gantt
     KamuClient service                             :b5, 4, 5
     Kamu response mapper                           :b6, 4, 5
     Data room resolvers                            :b7, 5, 6
-    EVM tokenization resolvers                     :b8, 5, 6
-    DynamoDB key migration                         :b9, 6, 7
-    OCL events lambda (new)                        :b10, 5, 7
-    Tests & fixtures                               :b11, 7, 8
+    DynamoDB key migration                         :b8, 6, 7
+    OCL events lambda (new)                        :b9, 5, 7
+    Tests & fixtures                               :b10, 7, 8
 
     section Frontend
     Frontend updates to use oclId                  :f1, 6, 8
@@ -848,7 +827,7 @@ gantt
 
 1. **Kamu API must be updated first.** `desci-infra` cannot change its Kamu queries until Kamu's GraphQL schema supports `oclId`.
 2. **OnChainLabs must be deployed to Sepolia** before the OCL events lambda can be tested.
-3. **Backend and frontend must coordinate** on the terms message format change (Phase 7.5) — both sides must deploy simultaneously or the signoff flow will break.
+3. **Backend and frontend must coordinate** on the IPT terms message format change (Phase 1.8) — both sides must deploy simultaneously or the signoff flow will break.
 4. **DynamoDB migration** can be done last, with a dual-key fallback during transition.
 
 ---
@@ -882,7 +861,7 @@ gantt
 
 2. **Kamu API dependency** — Every data room operation flows through Kamu. If Kamu's API update is delayed or the field names differ from expectations, all backend work is blocked.
 
-3. **Terms message breaking change** — The EIP-712 terms message format change (Phase 7.5) requires synchronized frontend + backend deployment. A mismatch means users can't sign terms, breaking the minting flow entirely.
+3. **Terms message breaking change** — The IPT terms message format change (Phase 1.8) requires synchronized frontend + backend deployment. A mismatch means users can't sign terms, breaking the minting flow entirely.
 
 4. **Generated types cascade** — The GraphQL codegen output is imported throughout the codebase. A schema change triggers a cascade of type errors that must all be resolved before the code compiles. This is mechanical but time-consuming.
 

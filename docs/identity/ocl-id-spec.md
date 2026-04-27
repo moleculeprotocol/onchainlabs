@@ -486,7 +486,7 @@ For cross-EVM identity stability, the following MUST remain identical across sup
   - Why it matters: salt appears both as `CREATE2` salt and in initcode payload.
 
 - **`chainId` parameter used in registry derivation**
-  - Current protocol value in repository code: `CANONICAL_CHAIN_ID = 1` passed from `OnChainLabFactory._createAccount`.
+  - Current protocol value in repository code: `CANONICAL_CHAIN_ID = 8453` (Base) passed from `OnChainLabFactory._createAccount`.
   - Why it matters: included in initcode payload hash.
   - If changed across chains: different TBA addresses across chains, therefore different `oclId` values.
 
@@ -510,7 +510,7 @@ Normative requirements:
 
 Operational note:
 
-- The current repository factory passes `CANONICAL_CHAIN_ID=1` into registry creation.
+- The current repository factory passes `CANONICAL_CHAIN_ID=8453` (Base) into registry creation.
 - Production systems requiring one OCL identity across EVM chains MUST enforce canonical chain-id input consistently at deployment/creation time.
 
 ### 13.4 New-Chain Deployment Verification Checklist
@@ -519,7 +519,7 @@ Before treating a newly supported EVM chain as identity-compatible with existing
 
 1. `ERC6551_REGISTRY` (the `CREATE2` deployer) is the expected canonical registry address for the protocol.
 2. `ROUTER` and registry initcode semantics match expected deterministic derivation behavior.
-3. Canonical chain-id input policy is enforced (`chainId = canonicalNftChainId`, currently `1`).
+3. Canonical chain-id input policy is enforced (`chainId = canonicalNftChainId`, currently `8453`).
 4. Salt derivation logic and token binding inputs (`tokenContract`, `tokenId`) are unchanged.
 5. Deterministic address parity checks pass against a reference chain for representative fixtures.
 6. Cross-chain ownership resolution path (Section 15.4) is active and verified before enabling authorization-sensitive flows.
