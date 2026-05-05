@@ -23,6 +23,8 @@ import {MockCallContract} from "./mock/MockCallContract.sol";
 import {MockRevertingExecutor} from "./mock/MockRevertingExecutor.sol";
 import {MockFallback} from "./mock/MockFallback.sol";
 import {MockERC1155} from "./mock/MockERC1155.sol";
+import {RootValidator} from "src/modules/validator/RootValidator.sol";
+import {IModule} from "src/interfaces/IERC7579Modules.sol";
 import {UpgradeableBeacon} from "@openzeppelin-contracts-5.6.0/proxy/beacon/UpgradeableBeacon.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
@@ -1239,6 +1241,41 @@ contract OnChainLabTest is OnChainLabTestBase {
 
         // The OCL still holds the funds the buyer expects.
         assertEq(accountProxy.balance, 5 ether, "OCL funds must be untouched");
+    }
+
+    // ============================================================================
+    // ROOT VALIDATOR REBINDING
+    // ============================================================================
+    //
+    // The root validator binding is set-once at install time and must not be
+    // reachable for rewrite from any installed executor. The test below
+    // exercises the executor → account → validator hop with a third-party
+    // address in the install payload and asserts the validator rejects the
+    // call before any storage write occurs.
+
+    /// @notice An installed executor cannot rebind the root validator entry under the OCL.
+    /// @dev Drives `executeFromExecutor` through `MockExecutor.sudoDoExec` to
+    ///      issue `RootValidator.onInstall(abi.encodePacked(fake))`. With the
+    ///      caller being the OCL itself, the validator's self-binding check
+    ///      sees `bound != msg.sender` and reverts. The original binding
+    ///      established at account creation must remain intact.
+    function test_RevertWhen_RootValidatorRebindingViaExecutor() public {
+        createOclAccount();
+        _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR);
+        _installExecutor(accountProxy);
+
+        address fake = makeAddr("FakeSigner");
+
+        ExecMode mode = ExecMode.wrap(bytes32(0));
+        bytes memory hijack = ExecLib.encodeSingle(
+            address(rootValidator), 0, abi.encodeWithSelector(IModule.onInstall.selector, abi.encodePacked(fake))
+        );
+
+        vm.expectRevert(abi.encodeWithSelector(RootValidator.InstallSenderMismatch.selector, accountProxy, fake));
+        mockExecutor.sudoDoExec(IERC7579Account(accountProxy), mode, hijack);
+
+        (address bound) = RootValidator(address(rootValidator)).ecdsaValidatorStorage(accountProxy);
+        assertEq(bound, accountProxy, "Root validator binding must remain the original account");
     }
 
     /// @notice Helper that builds, signs, and submits a UserOperation as the current NFT owner.
