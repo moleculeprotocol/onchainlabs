@@ -605,10 +605,12 @@ contract OnChainLab is
     /// @dev This function determines ownership by querying the ERC-721 contract for the current owner
     ///      of the token that this account is bound to. The ownership is dynamic - if the NFT is
     ///      transferred, this function will return the new owner automatically.
-    /// @return The address of the current owner of the LabNFT, or address(0) if on wrong chain
-    /// @dev Security: First checks that the chain ID matches the deployment chain ID
-    ///      This prevents cross-chain replay attacks where an account might be used on a different chain
-    ///      If the chain ID doesn't match, returns address(0) to indicate the account is invalid on this chain
+    /// @return The address of the current owner of the LabNFT
+    /// @dev Reverts with WrongChain when invoked on an account whose bytecode-bound chainId
+    ///      differs from CANONICAL_CHAIN_ID, so authorization-bearing surfaces that consume
+    ///      this value (signer, ERC-1271, ERC-6551 isValidSigner, the onlyEntryPointOrOwner
+    ///      modifier, ERC-4337 validation) fail loudly rather than silently returning a
+    ///      sentinel that could be conflated with a real signer.
     /// @dev The function calls token() to get the token binding information, then queries the ERC-721
     ///      contract's ownerOf() function to get the current owner
     /// @dev This creates a direct link between NFT ownership and account control:
@@ -617,7 +619,7 @@ contract OnChainLab is
     ///      - No separate key management or migration needed
     function owner() public view virtual returns (address) {
         (uint256 chainId, address tokenContract, uint256 tokenId) = token();
-        if (chainId != CANONICAL_CHAIN_ID) return address(0);
+        if (chainId != CANONICAL_CHAIN_ID) revert WrongChain(chainId, CANONICAL_CHAIN_ID);
 
         return IERC721(tokenContract).ownerOf(tokenId);
     }

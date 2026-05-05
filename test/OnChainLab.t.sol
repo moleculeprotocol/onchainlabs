@@ -27,12 +27,14 @@ import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {ExecMode, CallType} from "src/types/Types.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
 import {
+    CANONICAL_CHAIN_ID,
     ERC1271_MAGICVALUE,
     MODULE_TYPE_EXECUTOR,
     MODULE_TYPE_FALLBACK,
     MODULE_TYPE_VALIDATOR
 } from "src/types/Constants.sol";
 import {InstallExecutorData} from "src/types/Structs.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
 
 contract OnChainLabTest is OnChainLabTestBase {
     function setUp() public override {
@@ -741,5 +743,77 @@ contract OnChainLabTest is OnChainLabTestBase {
         vm.prank(user1);
         vm.expectRevert(IOnChainLab.InvalidFactory.selector);
         OnChainLab(payable(accountProxy)).initialize(address(erc7484registry), attesters, 1, "");
+    }
+
+    // ============================================================================
+    // WRONG-CHAIN SEMANTICS
+    // ============================================================================
+
+    /// @notice Mints a LabNFT to user1 and creates an OnChainLab proxy whose bytecode
+    ///         footer encodes a non-canonical chainId. The factory always passes the
+    ///         canonical chainId, so this helper bypasses the factory and calls the
+    ///         ERC-6551 Registry directly with the same router address but a
+    ///         caller-supplied chainId. The proxy is left uninitialized; it is only
+    ///         used to exercise surfaces that read bytecode and external NFT state.
+    function _setupWrongChainAccount(uint256 wrongChainId) internal returns (address) {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        bytes32 salt = OclIdLib.deriveCanonicalSalt(address(labNft), 0);
+        return erc6551Registry.createAccount(onChainLabFactory.ROUTER(), salt, wrongChainId, address(labNft), 0);
+    }
+
+    /// @notice Direct call to owner() on a non-canonical-chain proxy reverts.
+    function test_RevertWhen_OwnerCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).owner();
+    }
+
+    /// @notice signer() reverts transitively because it returns owner().
+    function test_RevertWhen_SignerCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).signer();
+    }
+
+    /// @notice The ERC-6551 isValidSigner surface reverts via _isValidSigner -> owner().
+    function test_RevertWhen_IsValidSignerCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+        address candidate = makeAddr("candidate");
+
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).isValidSigner(candidate, "");
+    }
+
+    /// @notice The ERC-1271 isValidSignature surface reverts via the ERC-7739 path,
+    ///         which feeds owner()/signer() into the raw signature comparator.
+    function test_RevertWhen_IsValidSignatureCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+
+        bytes32 messageHash = keccak256("wrong chain message");
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, messageHash);
+        bytes memory signature = abi.encodePacked(r, s, v);
+
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).isValidSignature(messageHash, signature);
+    }
+
+    /// @notice Functions guarded by onlyEntryPointOrOwner revert with WrongChain
+    ///         (not InvalidCaller) when the modifier evaluates signer() on a
+    ///         non-canonical-chain proxy.
+    function test_RevertWhen_ExecuteCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+
+        vm.prank(user1);
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).execute(address(0), 0, "");
     }
 }

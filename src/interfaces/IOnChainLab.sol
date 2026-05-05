@@ -61,6 +61,12 @@ interface IOnChainLab {
     /// @notice Thrown when an ETH withdrawal transfer fails.
     error WithdrawFailed();
 
+    /// @notice Thrown when an authorization-bearing surface is invoked on a chain
+    ///         other than the binding chain encoded into the account's bytecode.
+    /// @param actual The chainId encoded into the account's bytecode footer.
+    /// @param expected The canonical chainId the account is authorized to operate on.
+    error WrongChain(uint256 actual, uint256 expected);
+
     // ============================================================================
     // EXTERNAL FUNCTIONS — State-changing
     // ============================================================================
