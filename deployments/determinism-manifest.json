@@ -6,11 +6,11 @@
     "molecule_ocl_did_registry": "0xfaf7994232dde4936f48f71add558595b92cd5df4caf67d68c0b749f065b8ec9",
     "ocl_derivation_config": "0xa88d4608ce8e93a1442fe7d8b152dc3d257427fe65c5802f01b2ecf4e0078391",
     "odf_co_attest_verifier": "0xb5e793f1be74cfabae2c756d7936da1ed36fa7f4e69c1770070e88b9944e0a1f",
-    "on_chain_lab": "0x7cd813c47f335d350c3721f89017e72bbdbd5b9c9ddc8eb6662b9bf067e41391",
+    "on_chain_lab": "0x41322716090ce90d01eb401827a644b004fb3bdb1b77b101c6926ffcea0b03a5",
     "on_chain_lab_beacon": "0x5de3d99003055e941742935506b50291471f6a0ad75ec880b81d20e721eb3421",
-    "on_chain_lab_factory": "0x46ad949569f0bfc1c9089fd92237480a3d90ca4c3b129743808ed4691dc71e83",
+    "on_chain_lab_factory": "0xfcf75cc45e84fba1f781cc5ab7a92d8c6563a6616d8aa3e07c0adabb0a85bd4a",
     "on_chain_lab_router": "0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1",
-    "root_validator": "0xa68a3625014091e01b341e24d47800c44d388fe275d4f59b237036332284a024"
+    "root_validator": "0x89f722c26b48fd3837bad45837f9e8322eb21e2c640545a5c232a0c107abf345"
   },
   "deploy_params": {
     "beacon_owner": "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8",
@@ -28,11 +28,11 @@
   },
   "factory_internal": {
     "beacon_nonce": 2,
-    "beacon_predicted_address": "0x6C5d0F3a3F52DC5648f070C593C1e099545E74b0",
+    "beacon_predicted_address": "0x05D9bCeB5885a8C8fe1FD7Aa01CAE4C87bb6956C",
     "implementation_nonce": 1,
-    "implementation_predicted_address": "0x7aEcDD6710661088FBFb80cc5473dFfAC1340665",
+    "implementation_predicted_address": "0xFfbF75B93bD837db8613Bb3FA33965D0a4723A6A",
     "router_nonce": 3,
-    "router_predicted_address": "0x62446Ea5e932C7dF224AC2743dE6B73562f58700"
+    "router_predicted_address": "0x4e18Bb504a5D310EaF60A211cF29B20fC6e83Ce6"
   },
   "generated_at": 1,
   "optimizer": {
@@ -44,12 +44,12 @@
     "did_registry_impl": "0x1959E3cb12920494e68D2593B5039c2fEa3Cf986",
     "did_registry_proxy": "0xdf6bc8f6d996b93d5A8639ced92847B20bDFd527",
     "erc7484_registry": "0xeA073faC759b9b218B15c22A8b0194BD582336bB",
-    "factory": "0xCdF3F2877983F1a44FDa0aB82F442EC7F9cb35a3",
+    "factory": "0xfa42cbb873a012C2B009E092D9eD2b89AF6351fe",
     "lab_nft_impl": "0xe54a574C80CAD81Ea7AdA45F8461228dc8199c93",
     "lab_nft_proxy": "0x99bFcBc0DdD90F6Cf884d18ab241DE3714c3194C",
     "ocl_derivation_config": "0xF3d53952443510C13A0c83dCcAC1AC97ed6b2ef9",
     "odf_verifier": "0x74Aa9c41dc340ea3f2875bED83074bFC187fD321",
-    "root_validator": "0x525C9cdA23e43023Ba9F249c1434b35daD3d03e6"
+    "root_validator": "0xFB924d15f12CBBC8dfdd3e2991a02FA14A8f4777"
   },
   "salts": {
     "derivation_config": "0x16b772f2a977b3bd8e24958f9326c124d656c29662a3dfad3435f3b46eb43503",

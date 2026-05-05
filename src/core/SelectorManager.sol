@@ -4,6 +4,7 @@ pragma solidity ^0.8.33;
 import {IModule} from "../interfaces/IERC7579Modules.sol";
 import {CallType, CallerPolicy} from "../types/Types.sol";
 import {SELECTOR_MANAGER_STORAGE_SLOT, CALLTYPE_SINGLE, CALLTYPE_DELEGATECALL} from "../types/Constants.sol";
+import {ModuleLib} from "../utils/ModuleLib.sol";
 
 abstract contract SelectorManager {
     // ============================================================================
@@ -67,6 +68,21 @@ abstract contract SelectorManager {
         SelectorConfig storage ss = _selectorStorage().selectorConfig[selector];
         if (!overwrite && ss.module != address(0)) {
             revert SelectorAlreadyAssigned();
+        }
+        // Capture the prior module before overwriting so the displaced module
+        // is notified and the uninstall event is emitted in lockstep with the
+        // new install. Mirrors the legitimate uninstall path, including its
+        // rule of skipping the onUninstall callback for non-SINGLE modules
+        // (those run in the account's storage context and have no separate
+        // state to deinitialize). The callback uses ExcessivelySafeCall so a
+        // misbehaving displaced module cannot block the rebind.
+        address displaced = ss.module;
+        CallType displacedCallType = ss.callType;
+        if (displaced != address(0)) {
+            _clearSelectorData(selector);
+            if (displacedCallType == CALLTYPE_SINGLE) {
+                ModuleLib.uninstallModule(displaced, bytes(""));
+            }
         }
         if (callType == CALLTYPE_SINGLE) {
             IModule(module).onInstall(selectorData);

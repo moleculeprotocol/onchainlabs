@@ -1333,6 +1333,115 @@ contract OnChainLabTest is OnChainLabTestBase {
         assertEq(bound, accountProxy, "Root validator binding must remain after rejected uninstall");
     }
 
+    // ============================================================================
+    // FALLBACK INSTALL — OVERWRITE DISPLACEMENT
+    // ============================================================================
+    //
+    // When installModule re-binds a selector to a new fallback (overwrite =
+    // true), the prior module must be notified — its on-module state must be
+    // deinitialized via `onUninstall` and the uninstall lifecycle event must
+    // be emitted in lockstep with the new install. The tests below cover the
+    // event side and the on-module-state side independently.
+
+    /// @notice Overwriting a fallback selector emits the uninstall event for the displaced module.
+    /// @dev Locks the indexer-visibility property: every install/uninstall
+    ///      pair appears in the log so off-chain reconstruction of the
+    ///      installation set never sees a "phantom" module that was
+    ///      silently displaced.
+    function test_FallbackInstallOverwrite_EmitsUninstalledEventForDisplacedModule() public {
+        createOclAccount();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+        _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
+
+        bytes4 selector = MockFallback.fallbackFunction.selector;
+
+        bytes memory firstInitData = abi.encode(
+            InstallFallbackData({
+                selector: selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: false,
+                selectorData: abi.encodePacked("fallbackData")
+            })
+        );
+        vm.prank(address(entryPoint));
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
+
+        bytes memory overwriteInitData = abi.encode(
+            InstallFallbackData({
+                selector: selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: true,
+                selectorData: abi.encodePacked("fallbackData2")
+            })
+        );
+
+        vm.recordLogs();
+        vm.prank(address(entryPoint));
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 sig = keccak256("FallbackSelectorUninstalled(bytes4,address)");
+        bool found;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (
+                logs[i].topics.length >= 3 && logs[i].topics[0] == sig && logs[i].topics[1] == bytes32(selector)
+                    && logs[i].topics[2] == bytes32(uint256(uint160(address(mockFallback))))
+            ) {
+                found = true;
+                break;
+            }
+        }
+        assertTrue(found, "FallbackSelectorUninstalled should be emitted for the displaced module on overwrite");
+    }
+
+    /// @notice Overwriting a fallback selector triggers `onUninstall` on the displaced single-callType module.
+    /// @dev `MockFallback.onUninstall` deletes its `data[msg.sender]` entry,
+    ///      so a clean `data` mapping after the overwrite is the natural
+    ///      proxy for the callback having been invoked. Locks the
+    ///      module-side state-cleanup property.
+    function test_FallbackInstallOverwrite_CallsOnUninstallOnDisplacedSingleModule() public {
+        createOclAccount();
+        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
+        _attestModule(address(mockFallback2), MODULE_TYPE_FALLBACK);
+
+        bytes4 selector = MockFallback.fallbackFunction.selector;
+
+        bytes memory firstInitData = abi.encode(
+            InstallFallbackData({
+                selector: selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: false,
+                selectorData: abi.encodePacked("fallbackData")
+            })
+        );
+        vm.prank(address(entryPoint));
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback), firstInitData);
+
+        // Sanity-check that the prior install populated the displaced module's storage.
+        assertGt(mockFallback.data(accountProxy).length, 0, "First install must populate displaced module storage");
+
+        bytes memory overwriteInitData = abi.encode(
+            InstallFallbackData({
+                selector: selector,
+                callType: CALLTYPE_SINGLE,
+                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
+                overwrite: true,
+                selectorData: abi.encodePacked("fallbackData2")
+            })
+        );
+        vm.prank(address(entryPoint));
+        OnChainLab(payable(accountProxy)).installModule(MODULE_TYPE_FALLBACK, address(mockFallback2), overwriteInitData);
+
+        assertEq(
+            mockFallback.data(accountProxy).length,
+            0,
+            "Displaced module's onUninstall should have cleared its per-account data"
+        );
+    }
+
     /// @notice Helper that builds, signs, and submits a UserOperation as the current NFT owner.
     /// @dev Mirrors the established UserOp pattern used by the executor and
     ///      fallback install helpers but takes raw call data so any account
