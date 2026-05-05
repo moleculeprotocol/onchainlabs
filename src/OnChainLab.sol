@@ -460,6 +460,9 @@ contract OnChainLab is
 
         bool shouldCallOnUninstall = true;
         if (moduleType == MODULE_TYPE_EXECUTOR) {
+            if (!_executorConfig(IExecutor(module)).installed) {
+                revert InvalidExecutor();
+            }
             _clearExecutorData(IExecutor(module));
         } else if (moduleType == MODULE_TYPE_FALLBACK) {
             if (deInitData.length < 4) {

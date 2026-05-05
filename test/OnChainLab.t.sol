@@ -1001,6 +1001,38 @@ contract OnChainLabTest is OnChainLabTestBase {
         assertEq(cfg.ownerAtInstall, address(0), "Uninstall should zero ownerAtInstall");
     }
 
+    /// @notice Uninstalling an executor that was never installed reverts.
+    /// @dev Locks the precondition that `uninstallModule` only operates on
+    ///      a module currently recorded as installed for the account, so
+    ///      no spurious `onUninstall` call or `ModuleUninstalled` event
+    ///      can be produced for a module the account does not hold.
+    function test_RevertWhen_UninstallModule_ExecutorNotInstalled() public {
+        createOclAccount();
+
+        vm.prank(address(entryPoint));
+        vm.expectRevert(IOnChainLab.InvalidExecutor.selector);
+        OnChainLab(payable(accountProxy)).uninstallModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes(""));
+    }
+
+    /// @notice A second uninstall of an already-uninstalled executor reverts.
+    /// @dev The first uninstall clears the installed flag; a follow-up
+    ///      uninstall must therefore fail the precondition. Confirms the
+    ///      check is stateful and not bypassable by replaying a prior call.
+    function test_RevertWhen_UninstallModule_ExecutorAlreadyUninstalled() public {
+        createOclAccount();
+        _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR);
+        _installExecutor(accountProxy);
+
+        vm.prank(address(entryPoint));
+        OnChainLab(payable(accountProxy))
+            .uninstallModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), abi.encodePacked("executorDeinitData"));
+
+        vm.prank(address(entryPoint));
+        vm.expectRevert(IOnChainLab.InvalidExecutor.selector);
+        OnChainLab(payable(accountProxy))
+            .uninstallModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), abi.encodePacked("executorDeinitData"));
+    }
+
     // ============================================================================
     // ATTESTER PROVENANCE
     // ============================================================================
