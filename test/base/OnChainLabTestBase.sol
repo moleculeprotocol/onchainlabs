@@ -1046,7 +1046,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     /// @notice Helper function to install a fallback module via UserOperation with a specific call type.
     /// @dev Encodes typed fallback payload and executes the installModule flow.
     /// @param account The account address to install the fallback module on.
-    /// @param callType The CallType to encode in selectorData (CALLTYPE_SINGLE or CALLTYPE_DELEGATECALL).
+    /// @param callType The CallType to encode in selectorData.
     function _installFallbackWithCallType(address account, address module, CallType callType, bool overwrite) internal {
         uint256 newNonce = entryPoint.getNonce(payable(accountProxy), 0); // Fetch the current nonce for a valid UserOperation.
 
@@ -1198,40 +1198,19 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         vm.stopPrank(); // End the user1 prank.
     }
 
-    /// @notice Tests fallback module installation and execution using CALLTYPE_DELEGATECALL.
-    /// @dev Verifies selector configuration uses delegatecall and a UserOperation can invoke the fallback via EntryPoint.
-    function test_FallbackModuleInstallationAndDelegatecall() public {
-        createOclAccount(); // Ensure the root validator is initialized before installing modules.
+    /// @notice A fallback installation request that asks for CALLTYPE_DELEGATECALL is rejected at install time.
+    /// @dev _installSelector accepts only CALLTYPE_SINGLE; any other value reverts with InvalidCallType.
+    function test_RevertWhen_InstallFallback_DelegatecallRejected() public {
+        createOclAccount();
         _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
-        _installFallbackWithCallType(accountProxy, CALLTYPE_DELEGATECALL); // Install fallback with CALLTYPE_DELEGATECALL.
 
-        SelectorManager.SelectorConfig memory config = // Load the selector configuration for the fallback function.
+        // Submit an install UserOp asking for CALLTYPE_DELEGATECALL; expect failure.
+        _installFallbackExpectFail(accountProxy, CALLTYPE_DELEGATECALL);
+
+        // Selector must remain unconfigured — the rejection happens before any storage write.
+        SelectorManager.SelectorConfig memory config =
             OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
-        assertEq( // Assert the call type is set to delegatecall.
-            CallType.unwrap(config.callType), // Read the stored call type from the selector config.
-            CallType.unwrap(CALLTYPE_DELEGATECALL) // Compare against the delegatecall constant.
-        );
-
-        vm.startPrank(user1); // Act as the NFT owner to build and sign the UserOperation.
-        bytes32 accountGasLimits = bytes32((uint256(1500000) << 128) | uint256(1000000)); // Pack validation/call gas limits.
-        bytes32 gasFees = bytes32((uint256(1e9) << 128) | uint256(20e9)); // Pack priority fee and max fee values.
-        PackedUserOperation memory userOp = _createUserOp( // Create a UserOperation that calls the fallback selector.
-            address(accountProxy), // Set the account as the UserOperation sender.
-            entryPoint.getNonce(payable(accountProxy), 0), // Use the current nonce for the account.
-            abi.encodeWithSelector(MockFallback.fallbackFunction.selector, uint256(10)), // Call fallbackFunction(10).
-            accountGasLimits, // Provide packed gas limits.
-            gasFees // Provide packed gas fees.
-        );
-        bytes32 userOpHash = entryPoint.getUserOpHash(userOp); // Compute the hash for signing.
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, userOpHash); // Sign the UserOperation.
-        userOp.signature = abi.encodePacked(r, s, v); // Attach the signature to the UserOperation.
-        PackedUserOperation[] memory ops = new PackedUserOperation[](1); // Allocate the single-op array for handleOps.
-        ops[0] = userOp; // Insert the UserOperation into the array.
-
-        vm.recordLogs(); // Start recording logs to verify UserOperationEvent success.
-        entryPoint.handleOps(ops, payable(deployer)); // Execute the delegatecall UserOperation bundle.
-        _assertUserOpSucceeded(userOpHash); // Validate that the delegatecall UserOperation succeeded.
-        vm.stopPrank(); // End the user1 prank.
+        assertEq(config.module, address(0), "Selector must remain unconfigured after rejected install");
     }
 
     /// @notice Tests selector conflict behavior when overwrite is disabled.
@@ -1886,39 +1865,6 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
                 address(mockFallback2),
                 abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
             );
-    }
-
-    /// @notice Tests delegatecall fallback uninstall skips module callback while clearing selector config.
-    function test_UninstallFallbackDelegatecallSkipsOnUninstallCallback() public {
-        createOclAccount();
-        _attestModule(address(mockFallback), MODULE_TYPE_FALLBACK);
-        _installFallbackWithCallType(accountProxy, CALLTYPE_DELEGATECALL);
-
-        vm.prank(accountProxy);
-        mockFallback.onInstall(abi.encodePacked("sentinelDelegatecallState"));
-        assertEq(
-            mockFallback.data(address(accountProxy)),
-            abi.encodePacked("sentinelDelegatecallState"),
-            "Sentinel module state should be present before uninstall"
-        );
-
-        vm.prank(address(entryPoint));
-        OnChainLab(payable(accountProxy))
-            .uninstallModule(
-                MODULE_TYPE_FALLBACK,
-                address(mockFallback),
-                abi.encodePacked(MockFallback.fallbackFunction.selector, abi.encodePacked("fallbackDeinitData"))
-            );
-
-        SelectorManager.SelectorConfig memory config =
-            OnChainLab(payable(accountProxy)).selectorConfig(MockFallback.fallbackFunction.selector);
-        assertEq(config.module, address(0), "Fallback selector target should be cleared");
-        assertEq(CallType.unwrap(config.callType), bytes1(0x00), "Fallback selector callType should reset to zero");
-        assertEq(
-            mockFallback.data(address(accountProxy)),
-            abi.encodePacked("sentinelDelegatecallState"),
-            "Delegatecall fallback uninstall should skip onUninstall callback"
-        );
     }
 
     /// @notice Tests fallback uninstall reverts when deInitData is shorter than a selector.

@@ -113,37 +113,6 @@ library ExecLib {
         }
     }
 
-    function executeDelegatecall(address module, bytes calldata callData)
-        internal
-        returns (bool success, bytes memory result)
-    {
-        assembly {
-            // Set `result` to the next free memory location
-            // Notice that we are reusing this variable - firstly we use it to hold the calldata, then later on we will use it to hold the return data. This saves gas.
-            result := mload(0x40)
-            // `calldatacopy(dest, src, len)`
-            // Copy the call data to the result memory location
-            calldatacopy(result, callData.offset, callData.length)
-            // Make the delegatecall to the target (module)
-            // `delegatecall(gas, to, inMemPtr, inSize, outMemPtr, outSize)`
-            // gas is the amount of gas to use for the call
-            // to is the address of the target
-            // inMemPtr is the pointer to the input data
-            // inSize is the size of the input data
-            // outMemPtr is the pointer to the output data (unused)
-            // outSize is the size of the output data (unused)
-            success := delegatecall(gas(), module, result, callData.length, codesize(), 0x00)
-            // Write the length of the return data at offset 0 in the result memory location
-            mstore(result, returndatasize())
-            // Create a pointer to the start of the return data
-            let outputPtr := add(result, 0x20)
-            // Copy the return data from the EVM return buffer to the output pointer
-            returndatacopy(outputPtr, 0, returndatasize())
-            // Update the free memory pointer to the next available memory location to prevent overwriting the data in memory.
-            mstore(0x40, add(outputPtr, returndatasize()))
-        }
-    }
-
     function encodeSingle(address target, uint256 value, bytes memory callData)
         internal
         pure

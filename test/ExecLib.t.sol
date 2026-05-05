@@ -9,7 +9,6 @@ import {ExecLib} from "src/utils/ExecLib.sol";
 import {ExecMode, CallType, ExecType} from "src/types/Types.sol";
 import {
     CALLTYPE_SINGLE,
-    CALLTYPE_DELEGATECALL,
     EXECTYPE_DEFAULT,
     EXECTYPE_TRY,
     MODULE_TYPE_EXECUTOR,
@@ -25,7 +24,6 @@ import {MockLargeReturnContract} from "test/mock/MockLargeReturnContract.sol";
 import {MockExecutor} from "test/mock/MockExecutor.sol";
 import {MockFallback} from "test/mock/MockFallback.sol";
 import {MockFallback2771Inspector} from "test/mock/MockFallback2771Inspector.sol";
-import {MockDelegatecallTarget} from "test/mock/MockDelegatecallTarget.sol";
 import {MockReentrantReceiver} from "test/mock/MockReentrantReceiver.sol";
 
 /// @title ExecLibTest
@@ -35,7 +33,6 @@ contract ExecLibTest is OnChainLabTestSetup {
     MockRevertContract internal mockRevertContract;
     MockLargeReturnContract internal mockLargeReturnContract;
     MockFallback2771Inspector internal mockFallback2771Inspector;
-    MockDelegatecallTarget internal mockDelegatecallTarget;
 
     // Common gas parameters reused across UserOp helpers.
     bytes32 internal constant ACCOUNT_GAS_LIMITS = bytes32((uint256(1500000) << 128) | uint256(1000000));
@@ -47,7 +44,6 @@ contract ExecLibTest is OnChainLabTestSetup {
         mockRevertContract = new MockRevertContract();
         mockLargeReturnContract = new MockLargeReturnContract();
         mockFallback2771Inspector = new MockFallback2771Inspector();
-        mockDelegatecallTarget = new MockDelegatecallTarget();
         vm.stopPrank();
     }
 
@@ -311,84 +307,6 @@ contract ExecLibTest is OnChainLabTestSetup {
             56,
             "Module should receive selector + arg + 20 appended bytes"
         );
-    }
-
-    // ============================================================================
-    // executeDelegatecall deeper coverage
-    // ============================================================================
-
-    /// @notice Delegatecall fallback module can mutate the account's storage.
-    /// @dev Installs MockDelegatecallTarget with CALLTYPE_DELEGATECALL and calls writeSlot().
-    ///      The deterministic storage slot is written in the account's storage context.
-    function test_ExecuteDelegatecall_MutatesAccountStorage() public {
-        createOclAccount();
-        vm.deal(accountProxy, 1 ether);
-
-        _attestModule(address(mockDelegatecallTarget), MODULE_TYPE_FALLBACK);
-        bytes memory initData = abi.encode(
-            InstallFallbackData({
-                selector: MockDelegatecallTarget.writeSlot.selector,
-                callType: CALLTYPE_DELEGATECALL,
-                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
-                overwrite: false,
-                selectorData: abi.encodePacked("delegateData")
-            })
-        );
-        bytes memory installCallData = abi.encodeWithSelector(
-            bytes4(keccak256("installModule(uint256,address,bytes)")),
-            MODULE_TYPE_FALLBACK,
-            address(mockDelegatecallTarget),
-            initData
-        );
-        bytes32 installHash = _submitUserOp(accountProxy, installCallData);
-        _assertUserOpSucceeded(installHash);
-
-        // Call writeSlot(12345) on the account — dispatched as delegatecall to MockDelegatecallTarget.
-        bytes memory execCallData = abi.encodeWithSelector(MockDelegatecallTarget.writeSlot.selector, uint256(12345));
-        bytes32 execHash = _submitUserOp(accountProxy, execCallData);
-        _assertUserOpSucceeded(execHash);
-
-        // Storage was written in the account's context, so reading the slot on the
-        // mockDelegatecallTarget contract directly should return 0.
-        assertEq(
-            mockDelegatecallTarget.readSlot(), 0, "Delegatecall should write to account storage, not module storage"
-        );
-
-        // Read the slot from the account's storage to verify the write landed there.
-        bytes32 testSlot = mockDelegatecallTarget.TEST_SLOT();
-        uint256 accountValue = uint256(vm.load(accountProxy, testSlot));
-        assertEq(accountValue, 12345, "Account storage slot should contain the written value");
-    }
-
-    /// @notice Delegatecall fallback bubbles revert when the module reverts.
-    function test_ExecuteDelegatecall_BubblesRevert_WhenModuleReverts() public {
-        createOclAccount();
-        vm.deal(accountProxy, 1 ether);
-
-        // Install MockDelegatecallTarget.alwaysReverts as a delegatecall fallback.
-        _attestModule(address(mockDelegatecallTarget), MODULE_TYPE_FALLBACK);
-        bytes memory initData = abi.encode(
-            InstallFallbackData({
-                selector: MockDelegatecallTarget.alwaysReverts.selector,
-                callType: CALLTYPE_DELEGATECALL,
-                callerPolicy: CallerPolicy.ENTRYPOINT_ONLY,
-                overwrite: false,
-                selectorData: abi.encodePacked("revertData")
-            })
-        );
-        bytes memory installCallData = abi.encodeWithSelector(
-            bytes4(keccak256("installModule(uint256,address,bytes)")),
-            MODULE_TYPE_FALLBACK,
-            address(mockDelegatecallTarget),
-            initData
-        );
-        bytes32 installHash = _submitUserOp(accountProxy, installCallData);
-        _assertUserOpSucceeded(installHash);
-
-        // Call alwaysReverts() on the account — should fail at execution level.
-        bytes memory execCallData = abi.encodeWithSelector(MockDelegatecallTarget.alwaysReverts.selector);
-        bytes32 execHash = _submitUserOp(accountProxy, execCallData);
-        _assertUserOpFailed(execHash);
     }
 
     // ============================================================================

@@ -42,7 +42,6 @@ import {
 import {
     VALIDATION_TYPE_ROOT,
     CALLTYPE_SINGLE,
-    CALLTYPE_DELEGATECALL,
     CANONICAL_CHAIN_ID,
     EXECTYPE_DEFAULT,
     EXECTYPE_TRY,
@@ -215,8 +214,6 @@ contract OnChainLab is
 
         if (config.callType == CALLTYPE_SINGLE) {
             (success, result) = ExecLib.doFallback2771Call(config.module);
-        } else if (config.callType == CALLTYPE_DELEGATECALL) {
-            (success, result) = ExecLib.executeDelegatecall(config.module, msg.data);
         } else {
             revert UnsupportedCallType();
         }
