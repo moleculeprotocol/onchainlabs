@@ -58,7 +58,7 @@ contract CrossChainDeterminismGuardTest is Test {
     // =========================================================================
 
     bytes32 constant PINNED_ERC7484_REGISTRY = 0x97ce023d345dd956620766a0c59d1f16f77da88f09eb088e1631b8ac9172ed6c;
-    bytes32 constant PINNED_ROOT_VALIDATOR = 0x7ae433ab010ed4e72cd147564f8a46edc9159ffba89ca7a6e824b7ab672f3f7f;
+    bytes32 constant PINNED_ROOT_VALIDATOR = 0x4124021dc4d266bb34aaeb8dd5d29757588d19744c5703fc30c685d9e1e0a62c;
     bytes32 constant PINNED_LAB_NFT = 0x9f8107a0fe2ffae17bfe1848ed1f728376d7112125809b69fff342e8a652e394;
     bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0xde638973a909a734e89ab266d015cb75b504289751b9410422569f46fe47a9f6;
     bytes32 constant PINNED_ON_CHAIN_LAB = 0x54fd8384e2c1c1bb91af4f7d646f3e82d02c5c4eb3088af3c5ae9d181bb74567;

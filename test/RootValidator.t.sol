@@ -6,7 +6,8 @@ import {RootValidator} from "src/modules/validator/RootValidator.sol";
 import {IModule} from "src/interfaces/IERC7579Modules.sol";
 
 /// @title RootValidatorTest
-/// @notice Isolated unit tests for `RootValidator.onInstall` set-once behavior.
+/// @notice Isolated unit tests for `RootValidator` lifecycle behavior — set-once install
+///         and permanent (non-removable) binding.
 /// @dev Extends `Test` directly: these tests do not need the full account stack
 ///      from `OnChainLabTestBase`, so no fork or factory deployment is required.
 contract RootValidatorTest is Test {
@@ -90,5 +91,40 @@ contract RootValidatorTest is Test {
         vm.prank(account);
         vm.expectRevert(abi.encodeWithSelector(IModule.AlreadyInitialized.selector, account));
         validator.onInstall(abi.encodePacked(account));
+    }
+
+    // ============================================================================
+    // UNINSTALL — PERMANENT BINDING
+    // ============================================================================
+
+    /// @notice Uninstall is unconditionally rejected before any install has occurred.
+    /// @dev The binding is permanent for the lifetime of the account; there is no
+    ///      caller path authorized to remove it, so the function reverts regardless
+    ///      of prior state.
+    function test_RevertWhen_OnUninstall_AlwaysReverts_BeforeInstall() public {
+        address account = makeAddr("Account");
+
+        vm.prank(account);
+        vm.expectRevert(RootValidator.RootValidatorIsPermanent.selector);
+        validator.onUninstall(bytes(""));
+    }
+
+    /// @notice Uninstall is unconditionally rejected after a legitimate install,
+    ///         and the stored binding remains intact.
+    /// @dev Defends the documented permanent-validator property against any caller
+    ///      that reaches `onUninstall` from the bound account itself.
+    function test_RevertWhen_OnUninstall_AlwaysReverts_AfterInstall() public {
+        address account = makeAddr("Account");
+
+        vm.prank(account);
+        validator.onInstall(abi.encodePacked(account));
+
+        vm.prank(account);
+        vm.expectRevert(RootValidator.RootValidatorIsPermanent.selector);
+        validator.onUninstall(bytes(""));
+
+        (address bound) = validator.ecdsaValidatorStorage(account);
+        assertEq(bound, account, "Binding must remain after rejected uninstall");
+        assertTrue(validator.isInitialized(account), "Validator must still report initialized");
     }
 }

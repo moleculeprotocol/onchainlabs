@@ -10,7 +10,7 @@
     "on_chain_lab_beacon": "0x5de3d99003055e941742935506b50291471f6a0ad75ec880b81d20e721eb3421",
     "on_chain_lab_factory": "0xde638973a909a734e89ab266d015cb75b504289751b9410422569f46fe47a9f6",
     "on_chain_lab_router": "0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1",
-    "root_validator": "0x7ae433ab010ed4e72cd147564f8a46edc9159ffba89ca7a6e824b7ab672f3f7f"
+    "root_validator": "0x4124021dc4d266bb34aaeb8dd5d29757588d19744c5703fc30c685d9e1e0a62c"
   },
   "deploy_params": {
     "beacon_owner": "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8",
@@ -49,7 +49,7 @@
     "lab_nft_proxy": "0x99bFcBc0DdD90F6Cf884d18ab241DE3714c3194C",
     "ocl_derivation_config": "0xF3d53952443510C13A0c83dCcAC1AC97ed6b2ef9",
     "odf_verifier": "0x74Aa9c41dc340ea3f2875bED83074bFC187fD321",
-    "root_validator": "0x62793061c227b9eb5d00EFF1b72750F629b0c07b"
+    "root_validator": "0x9c093f76fF3594359e06fe56Ff16A56f68d045F3"
   },
   "salts": {
     "derivation_config": "0x16b772f2a977b3bd8e24958f9326c124d656c29662a3dfad3435f3b46eb43503",

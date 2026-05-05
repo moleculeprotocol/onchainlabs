@@ -1244,14 +1244,15 @@ contract OnChainLabTest is OnChainLabTestBase {
     }
 
     // ============================================================================
-    // ROOT VALIDATOR REBINDING
+    // ROOT VALIDATOR LIFECYCLE
     // ============================================================================
     //
-    // The root validator binding is set-once at install time and must not be
-    // reachable for rewrite from any installed executor. The test below
-    // exercises the executor → account → validator hop with a third-party
-    // address in the install payload and asserts the validator rejects the
-    // call before any storage write occurs.
+    // The root validator binding is set-once at install time and permanent for
+    // the lifetime of the account. The tests below exercise the executor →
+    // account → validator hop for both halves of that property: the install
+    // side rejects rebinding to a third-party address, and the uninstall side
+    // rejects removal regardless of caller. The original binding established
+    // at account creation must remain intact in both cases.
 
     /// @notice An installed executor cannot rebind the root validator entry under the OCL.
     /// @dev Drives `executeFromExecutor` through `MockExecutor.sudoDoExec` to
@@ -1276,6 +1277,28 @@ contract OnChainLabTest is OnChainLabTestBase {
 
         (address bound) = RootValidator(address(rootValidator)).ecdsaValidatorStorage(accountProxy);
         assertEq(bound, accountProxy, "Root validator binding must remain the original account");
+    }
+
+    /// @notice An installed executor cannot uninstall the root validator under the OCL.
+    /// @dev Drives `executeFromExecutor` through `MockExecutor.sudoDoExec` to
+    ///      issue `RootValidator.onUninstall("")`. The validator rejects the
+    ///      call unconditionally because the binding is permanent for the
+    ///      lifetime of the account. The original binding must remain intact.
+    function test_RevertWhen_RootValidatorUninstallViaExecutor() public {
+        createOclAccount();
+        _attestModule(address(mockExecutor), MODULE_TYPE_EXECUTOR);
+        _installExecutor(accountProxy);
+
+        ExecMode mode = ExecMode.wrap(bytes32(0));
+        bytes memory uninstall = ExecLib.encodeSingle(
+            address(rootValidator), 0, abi.encodeWithSelector(IModule.onUninstall.selector, bytes(""))
+        );
+
+        vm.expectRevert(RootValidator.RootValidatorIsPermanent.selector);
+        mockExecutor.sudoDoExec(IERC7579Account(accountProxy), mode, uninstall);
+
+        (address bound) = RootValidator(address(rootValidator)).ecdsaValidatorStorage(accountProxy);
+        assertEq(bound, accountProxy, "Root validator binding must remain after rejected uninstall");
     }
 
     /// @notice Helper that builds, signs, and submits a UserOperation as the current NFT owner.

@@ -49,7 +49,6 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
         bytes4 indexed selector, address indexed module, CallType callType, CallerPolicy callerPolicy
     );
     event FallbackSelectorUninstalled(bytes4 indexed selector, address indexed module);
-    event RootValidatorUnregistered(address indexed onchainlab);
 
     function setUp() public override {
         super.setUp();
@@ -358,21 +357,6 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
             }
         }
         assertTrue(found, "FallbackSelectorUninstalled should be emitted");
-    }
-
-    // ========================================================================
-    // RootValidatorUnregistered event
-    // ========================================================================
-
-    function test_OnUninstall_EmitsRootValidatorUnregistered() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.expectEmit(true, true, true, true);
-        emit RootValidatorUnregistered(accountProxy);
-
-        vm.prank(accountProxy);
-        RootValidator(address(rootValidator)).onUninstall(bytes(""));
     }
 
     // ========================================================================

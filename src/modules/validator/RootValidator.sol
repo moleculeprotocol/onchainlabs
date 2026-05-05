@@ -51,6 +51,9 @@ contract RootValidator is IValidator {
     /// @notice Reverts when the install caller does not match the bound account in the payload.
     error InstallSenderMismatch(address caller, address bound);
 
+    /// @notice Reverts on any attempt to uninstall the root validator.
+    error RootValidatorIsPermanent();
+
     // ============================================================================
     // EXTERNAL FUNCTIONS
     // ============================================================================
@@ -72,10 +75,11 @@ contract RootValidator is IValidator {
         emit RootValidatorRegistered(onchainlab);
     }
 
+    /// @notice Disallowed: the root validator binding is permanent for the lifetime of the account.
+    /// @dev Always reverts with `RootValidatorIsPermanent`. The `IModule` interface requires this
+    ///      function to be implemented, but no caller path is authorized to remove the binding.
     function onUninstall(bytes calldata) external payable override {
-        if (!_isInitialized(msg.sender)) revert NotInitialized(msg.sender);
-        emit RootValidatorUnregistered(ecdsaValidatorStorage[msg.sender].onchainlab);
-        delete ecdsaValidatorStorage[msg.sender];
+        revert RootValidatorIsPermanent();
     }
 
     /// @notice Validates a user operation signature for the calling smart account.
