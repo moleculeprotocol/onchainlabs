@@ -252,7 +252,8 @@ contract OnChainLabRouterIntegrationTest is OnChainLabTestSetup {
         // Upgrade beacon
         vm.startPrank(deployer);
         IEntryPoint entryPointInterface = IEntryPoint(address(entryPoint));
-        MockUpgradedOnChainLab upgradedImpl = new MockUpgradedOnChainLab(entryPointInterface, address(rootValidator));
+        MockUpgradedOnChainLab upgradedImpl =
+            new MockUpgradedOnChainLab(entryPointInterface, address(rootValidator), onChainLabFactory.BEACON());
         UpgradeableBeacon(address(onChainLabBeacon)).upgradeTo(address(upgradedImpl));
         vm.stopPrank();
 

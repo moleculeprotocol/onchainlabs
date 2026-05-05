@@ -682,13 +682,10 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
         // Attempt to initialize the implementation directly from the factory - should revert
         // We must impersonate the factory because initialize() is factory-gated.
-        address[] memory attestors = new address[](1);
-        attestors[0] = moleculeRegistryAttestor;
-        uint8 threshold = 1;
         bytes memory validatorData = abi.encodePacked(address(onChainLabImplementation));
         vm.expectRevert(IOnChainLab.AlreadyInitialized.selector);
         vm.prank(address(onChainLabFactory));
-        onChainLabImplementation.initialize(address(erc7484registry), attestors, threshold, validatorData);
+        onChainLabImplementation.initialize(address(erc7484registry), validatorData);
 
         // Verify the sentinel value is still set (not changed)
         ValidationId implRootValidatorAfter = onChainLabImplementation.rootValidator();
@@ -708,14 +705,11 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
         address account = _createAndInitializeAccount(bytes32(0), 0, true);
 
-        address[] memory attesters = new address[](1);
-        attesters[0] = moleculeRegistryAttestor;
-        uint8 threshold = 1;
         bytes memory validatorData = abi.encodePacked(address(account));
 
         vm.expectRevert(IOnChainLab.AlreadyInitialized.selector);
         vm.prank(address(onChainLabFactory));
-        OnChainLab(payable(account)).initialize(address(erc7484registry), attesters, threshold, validatorData);
+        OnChainLab(payable(account)).initialize(address(erc7484registry), validatorData);
     }
 
     // ============================================================================
@@ -1714,6 +1708,40 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         account.invalidateNonce(15);
         assertEq(account.currentNonce(), uint32(15));
         assertEq(account.validNonceFrom(), uint32(15));
+    }
+
+    /// @notice invalidateNonce bumps the state counter and emits StateUpdated.
+    /// @dev Captures `state` before invalidation, performs an authorized call
+    ///      that raises the validator nonce floor, and asserts the counter
+    ///      increased by exactly one with a matching event payload.
+    function test_InvalidateNonce_IncrementsState() public {
+        createOclAccount();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+
+        uint256 stateBefore = account.state();
+
+        vm.recordLogs();
+        vm.prank(user1);
+        account.invalidateNonce(5);
+        uint256 stateAfter = account.state();
+
+        assertEq(stateAfter, stateBefore + 1, "invalidateNonce must bump state by exactly one");
+
+        // Walk the recorded logs to confirm the StateUpdated event was emitted
+        // by the account contract carrying the post-increment counter value.
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 sig = keccak256("StateUpdated(uint256)");
+        bool found;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter != address(account)) continue;
+            if (logs[i].topics.length == 0 || logs[i].topics[0] != sig) continue;
+            uint256 newState = abi.decode(logs[i].data, (uint256));
+            if (newState == stateBefore + 1) {
+                found = true;
+                break;
+            }
+        }
+        assertTrue(found, "StateUpdated event with expected new value not emitted");
     }
 
     /// @notice Invalidation behavior impact currently validated via strict state transition checks.

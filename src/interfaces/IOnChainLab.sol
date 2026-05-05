@@ -46,6 +46,12 @@ interface IOnChainLab {
     /// @notice Thrown when the executor is invalid in executeFromExecutor.
     error InvalidExecutor();
 
+    /// @notice Thrown when an installed executor is invoked while the
+    ///         current bound NFT owner differs from the address that
+    ///         owned the NFT at the time the executor was installed.
+    /// @dev    Reinstalling the module captures a fresh owner snapshot.
+    error ExecutorOwnerMismatch();
+
     /// @notice Thrown when the selector is invalid in fallback().
     error InvalidSelector();
 
@@ -67,11 +73,11 @@ interface IOnChainLab {
 
     /// @notice Initializes registry configuration and installs the root validator.
     /// @param _registry ERC-7484 registry address.
-    /// @param attesters Initial attesters for the registry adapter.
-    /// @param threshold Attestation threshold for registry checks.
     /// @param validatorData Initialization data for the root validator.
-    function initialize(address _registry, address[] calldata attesters, uint8 threshold, bytes calldata validatorData)
-        external;
+    /// @dev The trusted-attester set used by registry checks is sourced from
+    ///      the beacon at call time and is not stored on the account, so it
+    ///      is not part of the initialization signature.
+    function initialize(address _registry, bytes calldata validatorData) external;
 
     /// @notice Sends ETH from the account to a recipient.
     /// @param to Recipient address.

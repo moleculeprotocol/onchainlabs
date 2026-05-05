@@ -6,6 +6,7 @@ import {IERC6551Registry} from "src/interfaces/IERC6551Registry.sol";
 import {OnChainLabBeacon} from "src/core/OnChainLabBeacon.sol";
 import {OnChainLabRouter} from "src/core/OnChainLabRouter.sol";
 import {OnChainLab} from "src/OnChainLab.sol";
+import {LibRLP} from "solady-0.1.26/src/utils/LibRLP.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
@@ -62,14 +63,43 @@ contract OnChainLabFactory is IOnChainLabFactory {
         MOLECULE_REGISTRY_ATTESTOR = _moleculeRegistryAttestor;
         FACTORY_CONFIGURATOR = _factoryConfigurator;
 
-        // Deploy the implementation from the factory so FACTORY == address(this).
-        OnChainLab impl = new OnChainLab(IEntryPoint(_entryPoint), _rootValidator);
+        if (_beaconOwner == address(0)) revert InvalidBeaconOwner();
+
+        // The OnChainLab implementation captures the beacon address as an
+        // immutable, so the beacon address must be known before the
+        // implementation is deployed. The beacon's runtime address depends
+        // only on the factory address and the deployment nonce, so we can
+        // compute it ahead of time and bake it into the implementation.
+        // Order of CREATE inside this constructor:
+        //   nonce 1 -> OnChainLab implementation
+        //   nonce 2 -> OnChainLabBeacon
+        //   nonce 3 -> OnChainLabRouter
+        BEACON = LibRLP.computeAddress(address(this), 2);
+
+        // Deploy the implementation first (nonce 1) with the predicted
+        // beacon address. FACTORY on the implementation == address(this).
+        OnChainLab impl = new OnChainLab(IEntryPoint(_entryPoint), _rootValidator, BEACON);
         IMPLEMENTATION = address(impl);
         if (IMPLEMENTATION.code.length == 0) revert ImplementationNotDeployed();
 
-        if (_beaconOwner == address(0)) revert InvalidBeaconOwner();
-        OnChainLabBeacon deployedBeacon = new OnChainLabBeacon(IMPLEMENTATION, _beaconOwner);
-        BEACON = address(deployedBeacon);
+        // Deploy the beacon (nonce 2). It lands at the predicted address
+        // because it is the second CREATE from this factory. The factory
+        // takes initial ownership so the trusted-attester set can be
+        // seeded atomically before being handed to protocol governance.
+        OnChainLabBeacon deployedBeacon = new OnChainLabBeacon(IMPLEMENTATION, address(this));
+        if (address(deployedBeacon) != BEACON) revert ImplementationNotDeployed();
+
+        // Seed the beacon's trusted-attester set with the production
+        // attester so installs and executor dispatches have a valid set
+        // to consult immediately. Once seeding is complete, hand beacon
+        // ownership to the configured governance address — the factory
+        // can never rotate the set after this point.
+        address[] memory initialAttesters = new address[](1);
+        initialAttesters[0] = _moleculeRegistryAttestor;
+        deployedBeacon.setTrustedAttesters(initialAttesters, 1);
+        deployedBeacon.transferOwnership(_beaconOwner);
+
+        // Deploy the router (nonce 3) pointing at the now-configured beacon.
         OnChainLabRouter deployedRouter = new OnChainLabRouter(BEACON);
         ROUTER = address(deployedRouter);
         if (ROUTER.code.length == 0) revert RouterNotDeployed();
@@ -256,12 +286,11 @@ contract OnChainLabFactory is IOnChainLabFactory {
         // RootValidator.onInstall() reads the first 20 bytes as the account address.
         bytes memory validatorData = abi.encodePacked(address(accountContract));
 
-        address[] memory attesters = new address[](1);
-        attesters[0] = MOLECULE_REGISTRY_ATTESTOR;
-        uint8 threshold = 1;
-
-        // Try initialize immediately; if it was already initialized, keep idempotent behavior.
-        try accountContract.initialize(ERC7484_REGISTRY, attesters, threshold, validatorData) {}
+        // Try initialize immediately; if it was already initialized, keep
+        // idempotent behavior. The trusted-attester set used by registry
+        // checks is sourced from the beacon at call time, so it is not
+        // passed through here.
+        try accountContract.initialize(ERC7484_REGISTRY, validatorData) {}
         catch (bytes memory reason) {
             bytes4 alreadyInitializedSelector = IOnChainLab.AlreadyInitialized.selector;
             // forge-lint: disable-next-line(unsafe-typecast)

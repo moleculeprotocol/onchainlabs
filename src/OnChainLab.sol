@@ -24,6 +24,7 @@ import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {IExecutor} from "src/interfaces/IERC7579Modules.sol";
 //  7579 Imports
 import {ValidationManager} from "src/core/ValidationManager.sol";
+import {ExecutorManager} from "src/core/ExecutorManager.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
 import {ValidatorLib} from "src/utils/ValidationTypeLib.sol";
 import {ModuleLib} from "src/utils/ModuleLib.sol";
@@ -57,6 +58,7 @@ import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {ERC7484RegistryAdapter} from "src/ERC7484Registry/ERC7484RegistryAdapter.sol";
 import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
+import {IOnChainLabBeacon} from "src/interfaces/IOnChainLabBeacon.sol";
 
 /// @title OnChainLab
 /// @notice ERC-6551/4337/7579 compatible account with modular execution and validation.
@@ -87,6 +89,14 @@ contract OnChainLab is
     /// @notice ERC-4337 EntryPoint used for validation and execution.
     /// @dev Treated as a trusted singleton.
     IEntryPoint public immutable ENTRYPOINT;
+
+    /// @notice Beacon address that supplies the trusted-attester set used
+    ///         when this account performs ERC-7484 attestation checks.
+    /// @dev    Set once at implementation deployment by the factory. The
+    ///         beacon owner is the only entity that can rotate the set,
+    ///         so the account itself cannot influence which attesters its
+    ///         registry checks consult.
+    address public immutable BEACON;
 
     /// @notice State counter that tracks the number of executions performed by this account
     /// @dev This variable is incremented with each execution to track state changes
@@ -126,11 +136,16 @@ contract OnChainLab is
     /// @notice Initializes immutable config and the EIP-712 domain.
     /// @param _entrypoint ERC-4337 EntryPoint used for validation/execution.
     /// @param _rootValidator Root validator address encoded into ValidationId.
+    /// @param _beacon Beacon address that supplies the trusted-attester set
+    ///        for registry checks. The beacon's owner governs this set.
     /// @dev Also marks the implementation storage with a sentinel root validator.
-    constructor(IEntryPoint _entrypoint, address _rootValidator) EIP712("Molecule OnChainLab", "0.0.1") {
+    constructor(IEntryPoint _entrypoint, address _rootValidator, address _beacon)
+        EIP712("Molecule OnChainLab", "0.0.1")
+    {
         FACTORY = msg.sender;
         DEFAULT_ROOT_VALIDATOR = ValidationId.wrap(bytes21(abi.encodePacked(bytes1(0x00), _rootValidator)));
         ENTRYPOINT = _entrypoint;
+        BEACON = _beacon;
         /// @notice Set the root validator of the implementation contract's storage to a sentinel value, "deadbeef"
         ///         This marks that the constructor ran, but there is no real validator associated with the implementation contract's storage.
         ///         The implementation storage is not used in a proxy pattern, so this prevents misuse of the implementation.
@@ -139,19 +154,17 @@ contract OnChainLab is
 
     /// @notice Initializes registry configuration and installs the root validator.
     /// @param _registry ERC-7484 registry address.
-    /// @param attesters Initial attesters for the registry adapter.
-    /// @param threshold Attestation threshold for registry checks.
     /// @param validatorData Initialization data for the root validator.
-    /// @dev Callable only once by the factory.
-    function initialize(address _registry, address[] calldata attesters, uint8 threshold, bytes calldata validatorData)
-        external
-    {
+    /// @dev Callable only once by the factory. The trusted-attester set used
+    ///      by registry checks is sourced from BEACON at call time and is
+    ///      not stored on the account.
+    function initialize(address _registry, bytes calldata validatorData) external {
         // Only the factory can initialize the account
         if (msg.sender != FACTORY) {
             revert InvalidFactory();
         }
         // Set the Module Registry
-        setRegistry(IERC7484Registry(_registry), attesters, threshold);
+        setRegistry(IERC7484Registry(_registry));
         // Create a pointer to the validation storage
         ValidationStorage storage vs = _validationStorage();
         // Check if the root validator is already set
@@ -210,8 +223,11 @@ contract OnChainLab is
 
         // Use the selectorConfig to get the fallback module address
         address fallbackModule = config.module;
-        // Check that the fallback module is approved by the registry
-        registry.check(fallbackModule, MODULE_TYPE_FALLBACK);
+        // Check that the fallback module is approved by the registry,
+        // sourcing the trusted attesters from the beacon so the account
+        // cannot influence which attesters its checks consult.
+        (address[] memory beaconAttesters, uint256 beaconThreshold) = _trustedAttesters();
+        registry.check(fallbackModule, MODULE_TYPE_FALLBACK, beaconAttesters, beaconThreshold);
 
         if (config.callType == CALLTYPE_SINGLE) {
             (success, result) = ExecLib.doFallback2771Call(config.module);
@@ -315,8 +331,14 @@ contract OnChainLab is
 
     /// @notice Invalidates validator installation nonces below `newNonce`.
     /// @dev Raises the minimum valid nonce threshold and only advances current nonce if it is below the new floor.
+    /// @dev Increments `state` so that integrators tracking this counter
+    ///      observe every substantive mutation of the account.
     function invalidateNonce(uint32 newNonce) external onlyEntryPointOrOwner {
         ValidationManager._invalidateNonce(newNonce);
+        // Bump the state counter after the nonce floor has been raised so a
+        // failed invalidation does not advance the public counter.
+        state++;
+        emit StateUpdated(state);
     }
 
     /// @notice ERC-6551 interface check for signer validity.
@@ -377,22 +399,38 @@ contract OnChainLab is
     /// @param module Module address to install.
     /// @param initData Module-specific initialization data.
     /// @dev Requires registry approval for the module.
+    /// @dev Increments `state` so that integrators tracking this counter
+    ///      observe every substantive mutation of the account.
     function installModule(uint256 moduleType, address module, bytes calldata initData)
         external
         payable
         override
         onlyEntryPoint
     {
+        // Bump the state counter before any module-type branching so the
+        // counter advances on every accepted install regardless of which
+        // module path is taken.
+        state++;
+        emit StateUpdated(state);
+
+        // Source the trusted attesters once for whichever module branch runs.
+        (address[] memory beaconAttesters, uint256 beaconThreshold) = _trustedAttesters();
+
         if (moduleType == MODULE_TYPE_EXECUTOR) {
             if (initData.length == 0) revert InvalidModuleInitData();
-            // Enforce registry approval before installation (defense-in-depth).
-            registry.check(module, MODULE_TYPE_EXECUTOR);
+            // Enforce registry approval before installation using attesters
+            // from the beacon, not from the account's per-account slot.
+            registry.check(module, MODULE_TYPE_EXECUTOR, beaconAttesters, beaconThreshold);
             InstallExecutorData memory data = abi.decode(initData, (InstallExecutorData));
-            _installExecutor(IExecutor(module), data.executorData);
+            // Capture the current bound NFT owner alongside the installation
+            // so the dispatch path can later compare the recorded value
+            // against signer() and refuse calls after an ownership change.
+            _installExecutor(IExecutor(module), signer(), data.executorData);
         } else if (moduleType == MODULE_TYPE_FALLBACK) {
             if (initData.length == 0) revert InvalidModuleInitData();
-            // Enforce registry approval before installation (defense-in-depth).
-            registry.check(module, MODULE_TYPE_FALLBACK);
+            // Enforce registry approval before installation using attesters
+            // from the beacon, not from the account's per-account slot.
+            registry.check(module, MODULE_TYPE_FALLBACK, beaconAttesters, beaconThreshold);
             InstallFallbackData memory data = abi.decode(initData, (InstallFallbackData));
             _installSelector(data.selector, module, data.callType, data.callerPolicy, data.selectorData, data.overwrite);
         } else {
@@ -406,12 +444,20 @@ contract OnChainLab is
     /// @param moduleType Module type id.
     /// @param module Module address to uninstall.
     /// @param deInitData Module-specific deinitialization data.
+    /// @dev Increments `state` so that integrators tracking this counter
+    ///      observe every substantive mutation of the account.
     function uninstallModule(uint256 moduleType, address module, bytes calldata deInitData)
         external
         payable
         override
         onlyEntryPoint
     {
+        // Bump the state counter before module-type branching so the
+        // counter advances on every accepted uninstall regardless of the
+        // module path taken.
+        state++;
+        emit StateUpdated(state);
+
         bool shouldCallOnUninstall = true;
         if (moduleType == MODULE_TYPE_EXECUTOR) {
             _clearExecutorData(IExecutor(module));
@@ -442,25 +488,41 @@ contract OnChainLab is
     /// @param execMode Encoded execution mode.
     /// @param executionCalldata Encoded execution payload.
     /// @return returnData Array of call return data.
+    /// @dev Increments `state` so that integrators tracking this counter
+    ///      observe every substantive mutation of the account.
     function executeFromExecutor(ExecMode execMode, bytes calldata executionCalldata)
         external
         payable
         returns (bytes[] memory returnData)
     {
+        // Bump the state counter before performing any work so the counter
+        // advances on every accepted executor dispatch.
+        state++;
+        emit StateUpdated(state);
+
         // Check if the executor module (msg.sender) is approved by the registry
         // First decode execMode to get the callType
         (CallType callType,,,) = ExecLib.decode(execMode);
         if (callType == CALLTYPE_SINGLE) {
-            // Check if the executor module is approved by the registry
-            registry.check(msg.sender, MODULE_TYPE_EXECUTOR);
+            // Check if the executor module is approved by the registry,
+            // sourcing the trusted attesters from the beacon.
+            (address[] memory beaconAttesters, uint256 beaconThreshold) = _trustedAttesters();
+            registry.check(msg.sender, MODULE_TYPE_EXECUTOR, beaconAttesters, beaconThreshold);
         } else {
             // Currently only single call type is supported
             revert UnsupportedCallType();
         }
 
         // Check if the executor module is installed in the account. No modifier needed, checking if msg.sender is a registered executor will replace the modifier
-        if (!_executorConfig(IExecutor(msg.sender)).installed) {
+        ExecutorManager.ExecutorConfig storage cfg = _executorConfig(IExecutor(msg.sender));
+        if (!cfg.installed) {
             revert InvalidExecutor();
+        }
+        // Refuse the dispatch if the bound NFT owner has changed since the
+        // executor was installed. Reinstalling the executor under a new
+        // owner refreshes ownerAtInstall and re-enables the dispatch.
+        if (signer() != cfg.ownerAtInstall) {
+            revert ExecutorOwnerMismatch();
         }
         returnData = ExecLib.execute(execMode, executionCalldata);
     }
@@ -692,6 +754,17 @@ contract OnChainLab is
     // ============================================================================
     // INTERNAL FUNCTIONS
     // ============================================================================
+
+    /// @notice Loads the trusted-attester set used by registry checks.
+    /// @dev    The set is held on the beacon and queried at call time, so
+    ///         every install and executor dispatch reflects the latest
+    ///         beacon-owner configuration. The account itself has no
+    ///         storage of its own that would let it influence this set.
+    /// @return attesters Sorted, unique attester addresses.
+    /// @return threshold Minimum valid attestations required for a check.
+    function _trustedAttesters() internal view returns (address[] memory attesters, uint256 threshold) {
+        return IOnChainLabBeacon(BEACON).getTrustedAttesters();
+    }
 
     /// @notice Internal helper function that checks if an address is a valid signer for this account
     /// @dev This function encapsulates the signer validation logic, making it reusable across the contract

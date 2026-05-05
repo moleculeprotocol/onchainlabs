@@ -26,7 +26,10 @@ contract MockUpgradedOnChainLab is OnChainLab {
     /// @dev Must match the original constructor signature exactly for upgrade compatibility
     /// @param _entrypoint The EntryPoint contract address
     /// @param rootValidator The root validator address
-    constructor(IEntryPoint _entrypoint, address rootValidator) OnChainLab(_entrypoint, rootValidator) {}
+    /// @param _beacon The beacon address that supplies the trusted-attester set
+    constructor(IEntryPoint _entrypoint, address rootValidator, address _beacon)
+        OnChainLab(_entrypoint, rootValidator, _beacon)
+    {}
 
     /// @notice Override execute to add upgrade verification
     /// @dev This demonstrates that upgraded logic can be used while maintaining compatibility
