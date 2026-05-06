@@ -728,6 +728,31 @@ contract MoleculeOclDidRegistryTest is Test {
         registry.setVerifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(0)));
     }
 
+    /// @notice Asserts `setVerifier` rejects a zero `provider` key. Both `provider` and
+    ///         `subject` participate in EIP-712 binding scope; zero values are nonsensical
+    ///         and would pollute the verifier registry under a key off-chain pipelines
+    ///         never sign against.
+    function test_RevertWhen_SetVerifier_ZeroProvider() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                MoleculeOclDidRegistry.InvalidProviderOrSubject.selector, bytes32(0), DID_REGISTRY_SUBJECT_ACCOUNT
+            )
+        );
+        vm.prank(admin);
+        registry.setVerifier(bytes32(0), DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(mockVerifier)));
+    }
+
+    /// @notice Asserts `setVerifier` rejects a zero `subject` key.
+    function test_RevertWhen_SetVerifier_ZeroSubject() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                MoleculeOclDidRegistry.InvalidProviderOrSubject.selector, DID_REGISTRY_PROVIDER_ODF, bytes32(0)
+            )
+        );
+        vm.prank(admin);
+        registry.setVerifier(DID_REGISTRY_PROVIDER_ODF, bytes32(0), IDidVerifier(address(mockVerifier)));
+    }
+
     function test_SetVerifier_CanReplaceExisting() public {
         MockDidVerifier newVerifier = new MockDidVerifier();
         vm.prank(admin);

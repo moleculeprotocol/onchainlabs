@@ -36,6 +36,10 @@ contract OdfCoAttestVerifier is EIP712, AccessControl, IDidVerifier {
     error MissingAttester(address expected);
     error DuplicateAttester(address attester);
     error InvalidAttesterAddress(address attester);
+    /// @notice Reverts when the constructor is supplied a zero `_admin`. Without a non-zero
+    ///         admin, no callable address would hold `DEFAULT_ADMIN_ROLE` and attester
+    ///         rotation would be permanently locked.
+    error InvalidAdminAddress(address admin);
     error AttesterCollision(address attester);
     error InvalidAttestationCount(uint256 count);
     error VerifierIdMismatch(bytes32 expected, bytes32 actual);
@@ -53,6 +57,7 @@ contract OdfCoAttestVerifier is EIP712, AccessControl, IDidVerifier {
         if (_kamuAttester == address(0)) revert InvalidAttesterAddress(_kamuAttester);
         if (_moleculeAttester == address(0)) revert InvalidAttesterAddress(_moleculeAttester);
         if (_kamuAttester == _moleculeAttester) revert AttesterCollision(_kamuAttester);
+        if (_admin == address(0)) revert InvalidAdminAddress(_admin);
 
         kamuAttester = _kamuAttester;
         moleculeAttester = _moleculeAttester;
@@ -123,6 +128,24 @@ contract OdfCoAttestVerifier is EIP712, AccessControl, IDidVerifier {
         if (_attester == kamuAttester) revert AttesterCollision(_attester);
         emit MoleculeAttesterUpdated(moleculeAttester, _attester);
         moleculeAttester = _attester;
+    }
+
+    /// @notice Atomically rotates both attester addresses in a single call.
+    /// @dev Necessary when the new pair overlaps the current pair (e.g. promoting the
+    ///      existing Molecule attester into Kamu's slot while introducing a fresh Molecule
+    ///      attester). The per-attester setters cannot perform such a rotation directly
+    ///      because each enforces non-collision against the unchanged sibling; this setter
+    ///      assigns both at once and only checks collision between the two new addresses.
+    /// @param _kamu New Kamu attestation address.
+    /// @param _molecule New Molecule attestation address.
+    function setAttesters(address _kamu, address _molecule) external onlyRole(ADMIN_ROLE) {
+        if (_kamu == address(0)) revert InvalidAttesterAddress(_kamu);
+        if (_molecule == address(0)) revert InvalidAttesterAddress(_molecule);
+        if (_kamu == _molecule) revert AttesterCollision(_kamu);
+        emit KamuAttesterUpdated(kamuAttester, _kamu);
+        emit MoleculeAttesterUpdated(moleculeAttester, _molecule);
+        kamuAttester = _kamu;
+        moleculeAttester = _molecule;
     }
 
     /// @notice Computes the EIP-712 struct hash for a `CoAttestationBinding`.

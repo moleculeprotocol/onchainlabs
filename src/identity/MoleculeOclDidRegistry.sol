@@ -103,6 +103,11 @@ contract MoleculeOclDidRegistry is
     error NoVerifierConfigured(bytes32 provider, bytes32 subject);
     /// @notice Reverts when attempting to set a zero-address verifier.
     error InvalidVerifier(address verifier);
+    /// @notice Reverts when `setVerifier` is called with a zero `provider` or `subject`
+    ///         key. Both fields participate in EIP-712 binding scope; a zero key would
+    ///         pollute the verifier registry under a slot that off-chain pipelines never
+    ///         sign against.
+    error InvalidProviderOrSubject(bytes32 provider, bytes32 subject);
     /// @notice Reverts when batch array lengths do not match.
     error BatchLengthMismatch(uint256 reqs, uint256 proofs, uint256 attestations);
     /// @notice Reverts when an empty batch is submitted.
@@ -182,6 +187,9 @@ contract MoleculeOclDidRegistry is
         external
         onlyRole(DEFAULT_ADMIN_ROLE)
     {
+        if (provider == bytes32(0) || subject == bytes32(0)) {
+            revert InvalidProviderOrSubject(provider, subject);
+        }
         if (address(_verifier) == address(0)) revert InvalidVerifier(address(0));
         verifier[provider][subject] = _verifier;
         emit VerifierSet(provider, subject, address(_verifier));

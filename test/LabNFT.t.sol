@@ -371,9 +371,19 @@ contract LabNFTTest is Test {
     }
 
     function test_RevertWhen_SetDerivationConfig_ZeroAddress() public {
-        vm.expectRevert(ILabNFT.InvalidDerivationConfig.selector);
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.InvalidDerivationConfig.selector, address(0)));
         vm.prank(admin);
         labNft.setDerivationConfig(address(0));
+    }
+
+    /// @notice Asserts `setDerivationConfig` rejects an EOA (no contract code at the
+    ///         supplied address). Combined with the contract's set-once guard, accepting
+    ///         a non-contract address would lock LabNFT to it until UUPS upgrade.
+    function test_RevertWhen_SetDerivationConfig_NonContract() public {
+        address eoa = makeAddr("eoa-no-code");
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.InvalidDerivationConfig.selector, eoa));
+        vm.prank(admin);
+        labNft.setDerivationConfig(eoa);
     }
 
     // ========================================================================

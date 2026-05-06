@@ -106,7 +106,9 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     /// @param newConfig Address of the IOclDerivationConfig implementation.
     function setDerivationConfig(address newConfig) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (address(derivationConfig) != address(0)) revert DerivationConfigAlreadySet();
-        if (newConfig == address(0)) revert InvalidDerivationConfig();
+        if (newConfig == address(0) || newConfig.code.length == 0) {
+            revert InvalidDerivationConfig(newConfig);
+        }
         derivationConfig = IOclDerivationConfig(newConfig);
         emit DerivationConfigUpdated(newConfig);
     }
@@ -116,7 +118,7 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     /// @param tokenId The tokenId for which to emit identity data.
     function notifyIdentityCreated(uint256 tokenId) external {
         IOclDerivationConfig config = derivationConfig;
-        if (address(config) == address(0)) revert InvalidDerivationConfig();
+        if (address(config) == address(0)) revert InvalidDerivationConfig(address(0));
         if (_identityNotified[tokenId]) {
             return;
         }
@@ -134,7 +136,7 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     /// @param tokenId The tokenId to query.
     /// @return The canonical account address derived from the derivation config.
     function accountOf(uint256 tokenId) external view returns (address) {
-        if (address(derivationConfig) == address(0)) revert InvalidDerivationConfig();
+        if (address(derivationConfig) == address(0)) revert InvalidDerivationConfig(address(0));
         return derivationConfig.accountOf(tokenId);
     }
 
@@ -142,7 +144,7 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     /// @param tokenId The tokenId to query.
     /// @return The canonical oclId derived from the derivation config.
     function oclIdOf(uint256 tokenId) external view returns (bytes32) {
-        if (address(derivationConfig) == address(0)) revert InvalidDerivationConfig();
+        if (address(derivationConfig) == address(0)) revert InvalidDerivationConfig(address(0));
         return OclIdLib.deriveEvmOclId(derivationConfig.accountOf(tokenId), tokenId);
     }
 

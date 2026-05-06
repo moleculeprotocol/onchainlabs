@@ -42,8 +42,10 @@ interface ILabNFT {
     /// @notice Thrown when a caller is not the authorized factory.
     error InvalidFactory();
 
-    /// @notice Thrown when the derivation config address is invalid.
-    error InvalidDerivationConfig();
+    /// @notice Thrown when a derivation-config address is rejected — either zero, lacking
+    ///         deployed code at the supplied address, or unset on a path that requires it.
+    /// @param config The offending address.
+    error InvalidDerivationConfig(address config);
 
     /// @notice Thrown when setDerivationConfig is called more than once.
     error DerivationConfigAlreadySet();
