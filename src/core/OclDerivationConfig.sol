@@ -20,6 +20,10 @@ contract OclDerivationConfig is Ownable {
 
     error InvalidFactory();
     error InvalidAddress();
+    /// @notice Reverts when `setFactory` is called after the factory has already been set.
+    ///         Prevents silently breaking the active factory's `notifyIdentityCreated` call
+    ///         path on `LabNFT` (which gates on `msg.sender == config.factory()`).
+    error FactoryAlreadySet();
 
     constructor(address registry_, address router_, address labNft_, address owner_) Ownable(owner_) {
         if (registry_ == address(0) || router_ == address(0) || labNft_ == address(0) || owner_ == address(0)) {
@@ -32,8 +36,11 @@ contract OclDerivationConfig is Ownable {
         CANONICAL_CHAIN_ID_VALUE = DEFAULT_CANONICAL_CHAIN_ID;
     }
 
-    /// @notice Sets the currently authorized factory for identity notifications.
+    /// @notice Binds the authorized factory once. Immutable after first set to avoid
+    ///         silently breaking the active factory's `notifyIdentityCreated` call path
+    ///         on `LabNFT`.
     function setFactory(address newFactory) external onlyOwner {
+        if (factory != address(0)) revert FactoryAlreadySet();
         if (newFactory == address(0)) revert InvalidFactory();
         factory = newFactory;
         emit FactoryUpdated(newFactory);
