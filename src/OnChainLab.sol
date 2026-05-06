@@ -173,7 +173,7 @@ contract OnChainLab is
         if (msg.sender != FACTORY) {
             revert InvalidFactory();
         }
-        // Set the Module Registry
+        // Configure the ERC-7484 attestation registry and trusted attesters.
         setRegistry(IERC7484Registry(_registry));
         // Create a pointer to the validation storage
         ValidationStorage storage vs = _validationStorage();
