@@ -197,13 +197,13 @@ contract OnChainLab is
             // Revert if there is no module installed for this selector
             revert InvalidSelector();
         }
+        // Exhaustive over CallerPolicy values today; the else is a defense-in-depth tripwire
+        // against extending the enum without updating dispatch in lockstep with _installSelector.
         if (config.callerPolicy == CallerPolicy.ENTRYPOINT_ONLY) {
             if (msg.sender != address(ENTRYPOINT)) {
-                // If the sender is not the entrypoint contract, then we will revert
                 revert InvalidCaller();
             }
         } else {
-            // Fail closed for any unknown policy value.
             revert InvalidCallerPolicy();
         }
 
