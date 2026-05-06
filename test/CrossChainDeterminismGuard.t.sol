@@ -57,17 +57,17 @@ contract CrossChainDeterminismGuardTest is Test {
     //   forge test --match-test test_LogCurrentCreationCodeHashes -vv
     // =========================================================================
 
-    bytes32 constant PINNED_ERC7484_REGISTRY = 0x97ce023d345dd956620766a0c59d1f16f77da88f09eb088e1631b8ac9172ed6c;
-    bytes32 constant PINNED_ROOT_VALIDATOR = 0x76daf6bb099bfa378cd5da1e6db3fed65112aaeb7106357dfdc526b6266e0517;
-    bytes32 constant PINNED_LAB_NFT = 0x9f8107a0fe2ffae17bfe1848ed1f728376d7112125809b69fff342e8a652e394;
-    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0x95e9ee2e7c5e8062ad4a7f3d1f84bd85979f666b6abe2b13dd0970cb6cd7926a;
-    bytes32 constant PINNED_ON_CHAIN_LAB = 0xbeb74183a6c01efe7941714a24f99a7133c45462c437eadfe1430f714bff6df9;
+    bytes32 constant PINNED_ERC7484_REGISTRY = 0x553e9dec0c82ad7f44a4d789db9399d5e233936fc756e0aa84dc51d972f82eb6;
+    bytes32 constant PINNED_ROOT_VALIDATOR = 0x843c1a2814521d4ad60517b76cf54d7b0c639d3a7babf004b665521922adb9e9;
+    bytes32 constant PINNED_LAB_NFT = 0x75df5bc0589d7f2a4875dbdfc157be75a728137255f93101828853b42dcc4d03;
+    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0x34a63a4796b0b2199598bb60074c8d550900002dcdb23b07a0d171aad6f52605;
+    bytes32 constant PINNED_ON_CHAIN_LAB = 0xdc9971cd79819f7ce915c983d10a37508b1e59e65cae90fb9233d1bb65f23912;
     bytes32 constant PINNED_ON_CHAIN_LAB_BEACON = 0xc361176ad4c0b8ba620ac5ad78795b1de72f94fb92f343cf9b9633ca2812a4ca;
     bytes32 constant PINNED_ON_CHAIN_LAB_ROUTER = 0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1;
-    bytes32 constant PINNED_OCL_DERIVATION_CONFIG = 0xa88d4608ce8e93a1442fe7d8b152dc3d257427fe65c5802f01b2ecf4e0078391;
+    bytes32 constant PINNED_OCL_DERIVATION_CONFIG = 0x8b2a62c7dc2fca6669633e5b0d44e778f0581b2f28abe21f26a1b96d7ddda5ce;
     bytes32 constant PINNED_MOLECULE_OCL_DID_REGISTRY =
-        0x3da3e89c1835314ff8926382716e715115418fbbd025d0d991c7f8fd63c381ca;
-    bytes32 constant PINNED_ODF_CO_ATTEST_VERIFIER = 0xb5e793f1be74cfabae2c756d7936da1ed36fa7f4e69c1770070e88b9944e0a1f;
+        0x3db7206ee285cf59ecb6f47316225cf8d568ea360f5fac12277e2ced2132d10d;
+    bytes32 constant PINNED_ODF_CO_ATTEST_VERIFIER = 0x0bafe3426e82b7b8c742ce7b4f0a2a2e8f0c6fd98565d87d57e613bebc7a3e1c;
 
     // =========================================================================
     // BYTECODE HASH PINNING TESTS

@@ -59,6 +59,11 @@ interface ILabNFT {
     /// @param required The currently configured mint fee in wei.
     error InsufficientMintFee(uint256 provided, uint256 required);
 
+    /// @notice Thrown when setMintFee is called with a value above the upper bound.
+    /// @param newFee The fee the caller attempted to set.
+    /// @param maximum The maximum permitted fee in wei.
+    error MintFeeExceedsMaximum(uint256 newFee, uint256 maximum);
+
     // ============================================================================
     // EXTERNAL FUNCTIONS — State-changing
     // ============================================================================

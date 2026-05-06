@@ -98,3 +98,9 @@ address constant DETERMINISTIC_CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78F
 // Initial public-mint fee set at proxy initialization. Approximates $5 at ETH ~= $2,272/ETH.
 // Admin can update via LabNFT.setMintFee at any time to track USD value or pause/resume free mints.
 uint256 constant INITIAL_LAB_MINT_FEE_WEI = 0.0022 ether;
+
+// Hard upper-bound enforced by LabNFT.setMintFee. Defends against admin
+// misconfiguration (e.g. fee set to type(uint256).max) silently bricking mint().
+// 1 ether is ~454x the initial fee — broad headroom for ETH price swings while
+// preventing values that would be cryptographically unsatisfiable.
+uint256 constant MAX_LAB_MINT_FEE_WEI = 1 ether;

@@ -12,7 +12,7 @@ import {ERC721} from "solady-0.1.26/src/tokens/ERC721.sol";
 
 import {LabNFT} from "src/NFT/LabNFT.sol";
 import {ILabNFT} from "src/interfaces/ILabNFT.sol";
-import {INITIAL_LAB_MINT_FEE_WEI} from "src/types/Constants.sol";
+import {INITIAL_LAB_MINT_FEE_WEI, MAX_LAB_MINT_FEE_WEI} from "src/types/Constants.sol";
 import {MockLabNFTV2} from "test/mock/MockLabNFTV2.sol";
 import {MockOclDerivationConfig} from "test/mock/MockOclDerivationConfig.sol";
 
@@ -661,6 +661,19 @@ contract LabNFTTest is Test {
         labNft.setMintFee(1 ether);
     }
 
+    function test_SetMintFee_AtMaxBoundaryWorks() public {
+        vm.prank(admin);
+        labNft.setMintFee(MAX_LAB_MINT_FEE_WEI);
+        assertEq(labNft.mintFeeWei(), MAX_LAB_MINT_FEE_WEI, "fee at boundary should be accepted");
+    }
+
+    function test_RevertWhen_SetMintFee_AboveMaximum() public {
+        uint256 tooHigh = MAX_LAB_MINT_FEE_WEI + 1;
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.MintFeeExceedsMaximum.selector, tooHigh, MAX_LAB_MINT_FEE_WEI));
+        vm.prank(admin);
+        labNft.setMintFee(tooHigh);
+    }
+
     function test_Mint_AcceptsExactFee() public {
         uint256 fee = labNft.mintFeeWei();
         vm.prank(user1);
@@ -765,6 +778,13 @@ contract LabNFTTest is Test {
             labNft.mint{value: MINT_FEE}(fuzzUser);
         }
         assertEq(labNft.balanceOf(fuzzUser), count, "balanceOf mismatch");
+    }
+
+    function testFuzz_RevertWhen_SetMintFee_AboveMaximum(uint256 fee) public {
+        fee = bound(fee, MAX_LAB_MINT_FEE_WEI + 1, type(uint256).max);
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.MintFeeExceedsMaximum.selector, fee, MAX_LAB_MINT_FEE_WEI));
+        vm.prank(admin);
+        labNft.setMintFee(fee);
     }
 }
 
