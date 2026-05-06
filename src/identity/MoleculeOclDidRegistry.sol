@@ -90,7 +90,8 @@ contract MoleculeOclDidRegistry is
     error InvalidOclId(bytes32 oclId);
     /// @notice Reverts when initializer admin is zero address.
     error InvalidAdmin(address admin);
-    /// @notice Reverts when initializer relayer is zero address.
+    /// @notice Reverts when a relayer parameter is zero or, in `setRelayer`, when the
+    ///         supplied `oldRelayer` does not currently hold `RELAYER_ROLE`.
     error InvalidRelayer(address relayer);
     /// @notice Reverts when no verifier is configured for the requested provider/subject.
     error NoVerifierConfigured(bytes32 provider, bytes32 subject);
@@ -137,12 +138,13 @@ contract MoleculeOclDidRegistry is
     }
 
     /// @notice Rotates relayer authorization from one address to another.
-    /// @param oldRelayer Address to revoke from `RELAYER_ROLE`.
+    /// @param oldRelayer Address that currently holds `RELAYER_ROLE`. Reverts with
+    ///        `InvalidRelayer(oldRelayer)` if it does not.
     /// @param newRelayer Address to grant `RELAYER_ROLE`.
     /// @dev Restricted to `DEFAULT_ADMIN_ROLE`.
     function setRelayer(address oldRelayer, address newRelayer) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (newRelayer == address(0)) revert InvalidRelayer(newRelayer);
-        _revokeRole(RELAYER_ROLE, oldRelayer);
+        if (!_revokeRole(RELAYER_ROLE, oldRelayer)) revert InvalidRelayer(oldRelayer);
         _grantRole(RELAYER_ROLE, newRelayer);
         emit RelayerUpdated(oldRelayer, newRelayer);
     }

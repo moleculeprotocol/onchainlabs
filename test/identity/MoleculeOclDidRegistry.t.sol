@@ -573,6 +573,28 @@ contract MoleculeOclDidRegistryTest is Test {
         registry.setRelayer(relayer, address(0));
     }
 
+    /// @notice Asserts admin cannot rotate "from" an address that does not hold `RELAYER_ROLE`.
+    ///         Without the role check `_revokeRole` is a silent no-op and the original relayer
+    ///         keeps the role while a new one is granted in parallel — the rotation event would
+    ///         falsely advertise success.
+    function test_RevertWhen_SetRelayer_OldRelayerDoesNotHoldRole() public {
+        address notARelayer = makeAddr("not-a-relayer");
+        address newRelayer = makeAddr("rotation-target");
+
+        // Sanity: the impostor address must not already hold the role.
+        assertFalse(
+            registry.hasRole(registry.RELAYER_ROLE(), notARelayer), "fixture: notARelayer should not hold the role"
+        );
+
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidRelayer.selector, notARelayer));
+        vm.prank(admin);
+        registry.setRelayer(notARelayer, newRelayer);
+
+        // Confirm no side effects: original relayer keeps the role, target was never granted.
+        assertTrue(registry.hasRole(registry.RELAYER_ROLE(), relayer), "original relayer must still hold the role");
+        assertFalse(registry.hasRole(registry.RELAYER_ROLE(), newRelayer), "target must not have been granted");
+    }
+
     function test_RevertWhen_SetDerivationConfigTwice() public {
         vm.expectRevert(MoleculeOclDidRegistry.DerivationConfigAlreadySet.selector);
         vm.prank(admin);
