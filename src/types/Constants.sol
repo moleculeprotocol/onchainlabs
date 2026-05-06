@@ -68,7 +68,14 @@ uint256 constant SECP256K1_ORDER = 115792089237316195423570985008687907852837564
 
 // --- DID registry constants ---
 string constant DID_PKH_EIP155_PREFIX = "did:pkh:eip155:";
+
+// EIP-712 domain `name` for the DID registry. Must remain at most 31 UTF-8 bytes so
+// OpenZeppelin's `ShortString` representation stores it as an immutable in implementation
+// bytecode rather than falling back to runtime storage writes — the fallback would land
+// in implementation storage that the proxy never reads, and `eip712Domain()` would
+// return empty strings forever.
 string constant MOLECULE_OCL_DID_REGISTRY_EIP712_NAME = "MoleculeOclDidRegistry";
+// EIP-712 domain `version` for the DID registry. Same 31-byte limit as the name.
 string constant MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION = "1";
 
 bytes32 constant DID_REGISTRY_PROVIDER_ODF = keccak256("odf");

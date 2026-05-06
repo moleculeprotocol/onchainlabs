@@ -12,6 +12,12 @@ import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.so
 import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
 import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
 import {MockUpgradedMoleculeOclDidRegistry} from "test/mock/MockUpgradedMoleculeOclDidRegistry.sol";
+import {
+    MockUpgradedMoleculeOclDidRegistryWithBadEip712Name
+} from "test/mock/MockUpgradedMoleculeOclDidRegistryWithBadEip712Name.sol";
+import {
+    MockUpgradedMoleculeOclDidRegistryWithBadEip712Version
+} from "test/mock/MockUpgradedMoleculeOclDidRegistryWithBadEip712Version.sol";
 import {MockDidVerifier} from "test/mock/MockDidVerifier.sol";
 import {MockOclDerivationConfig} from "test/mock/MockOclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
@@ -202,6 +208,39 @@ contract MoleculeOclDidRegistryTest is Test {
             "did:example:123",
             "getActiveDid mismatch after upgrade"
         );
+    }
+
+    /// @notice Asserts that an upgrade target whose EIP-712 domain `name` differs from the
+    ///         current implementation's is rejected. Off-chain signers depend on a stable
+    ///         domain across upgrades; without this check a name swap silently invalidates
+    ///         every in-flight signed request.
+    function test_RevertWhen_UpgradeChangesEip712Name() public {
+        address badImpl = address(new MockUpgradedMoleculeOclDidRegistryWithBadEip712Name());
+        vm.expectRevert(MoleculeOclDidRegistry.EIP712NameChanged.selector);
+        vm.prank(admin);
+        registry.upgradeToAndCall(badImpl, "");
+    }
+
+    /// @notice Asserts that an upgrade target whose EIP-712 domain `version` differs from
+    ///         the current implementation's is rejected. Same rationale as the name check.
+    function test_RevertWhen_UpgradeChangesEip712Version() public {
+        address badImpl = address(new MockUpgradedMoleculeOclDidRegistryWithBadEip712Version());
+        vm.expectRevert(MoleculeOclDidRegistry.EIP712VersionChanged.selector);
+        vm.prank(admin);
+        registry.upgradeToAndCall(badImpl, "");
+    }
+
+    // ============================================================================
+    // STATIC CONSTANTS
+    // ============================================================================
+
+    /// @notice Guards the EIP-712 constants against future drift past OZ's `ShortString`
+    ///         limit. Above 31 bytes the constructor falls back to writing storage on the
+    ///         implementation (not the proxy), and `eip712Domain()` reads back empty
+    ///         strings forever. This test fails CI if a maintainer ever crosses the limit.
+    function test_StaticConstants_Eip712NameAndVersionWithinShortStringLimit() public pure {
+        assertLe(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME).length, 31, "EIP-712 name must fit in ShortString");
+        assertLe(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION).length, 31, "EIP-712 version must fit in ShortString");
     }
 
     // ============================================================================

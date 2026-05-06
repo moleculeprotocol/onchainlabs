@@ -6,6 +6,7 @@ import {Pausable} from "@openzeppelin-contracts-5.6.0/utils/Pausable.sol";
 import {EIP712} from "@openzeppelin-contracts-5.6.0/utils/cryptography/EIP712.sol";
 import {UUPSUpgradeable} from "@openzeppelin-contracts-5.6.0/proxy/utils/UUPSUpgradeable.sol";
 import {Initializable} from "@openzeppelin-contracts-5.6.0/proxy/utils/Initializable.sol";
+import {IERC5267} from "@openzeppelin-contracts-5.6.0/interfaces/IERC5267.sol";
 
 import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.sol";
 import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
@@ -81,6 +82,11 @@ contract MoleculeOclDidRegistry is
     mapping(bytes32 oclId => mapping(bytes32 provider => mapping(bytes32 subject => uint64 version))) public
         didVersionCounter;
 
+    /// @dev Reserved storage to allow future state additions without disturbing slot
+    ///      derivations of inherited bases on impl swaps. Subtract from this gap when
+    ///      introducing new state; do not reorder existing variables.
+    uint256[50] private __gap;
+
     /// @notice Reverts when a signed link request is submitted after its deadline.
     error RequestExpired(uint256 deadline, uint256 nowTs);
     /// @notice Reverts when a request ID has already been consumed within its
@@ -113,6 +119,13 @@ contract MoleculeOclDidRegistry is
     error OclIdTokenAccountBindingMismatch(
         bytes32 oclId, uint256 tokenId, address packedAccount, address canonicalAccount
     );
+    /// @notice Reverts on upgrade when the new implementation's EIP-712 domain `name`
+    ///         does not match the current implementation's. Off-chain signers depend on
+    ///         the domain remaining stable across upgrades.
+    error EIP712NameChanged();
+    /// @notice Reverts on upgrade when the new implementation's EIP-712 domain `version`
+    ///         does not match the current implementation's.
+    error EIP712VersionChanged();
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     /// @dev The EIP-712 domain separator is safe behind a UUPS proxy because OpenZeppelin 5.x's
@@ -358,6 +371,12 @@ contract MoleculeOclDidRegistry is
     }
 
     /// @notice UUPS authorization hook for implementation upgrades.
-    /// @dev Restricted to `UPGRADER_ROLE`.
-    function _authorizeUpgrade(address) internal override onlyRole(UPGRADER_ROLE) {}
+    /// @dev Restricted to `UPGRADER_ROLE`. Verifies that the new implementation preserves
+    ///      the EIP-712 domain `name` and `version` so off-chain signers and any in-flight
+    ///      signed requests are not silently invalidated by a domain swap on upgrade.
+    function _authorizeUpgrade(address newImplementation) internal override onlyRole(UPGRADER_ROLE) {
+        (, string memory newName, string memory newVersion,,,,) = IERC5267(newImplementation).eip712Domain();
+        if (keccak256(bytes(newName)) != keccak256(bytes(_EIP712Name()))) revert EIP712NameChanged();
+        if (keccak256(bytes(newVersion)) != keccak256(bytes(_EIP712Version()))) revert EIP712VersionChanged();
+    }
 }

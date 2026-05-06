@@ -44,6 +44,11 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     /// @notice Current public-mint fee in wei. Every `mint` call must forward at least this amount.
     uint256 public mintFeeWei;
 
+    /// @dev Reserved storage to allow future state additions without disturbing slot
+    ///      derivations of inherited bases on impl swaps. Subtract from this gap when
+    ///      introducing new state; do not reorder existing variables.
+    uint256[50] private __gap;
+
     // ============================================================================
     // CONSTRUCTOR
     // ============================================================================
