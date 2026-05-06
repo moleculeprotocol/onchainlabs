@@ -28,11 +28,18 @@ contract MoleculeOclDidRegistryHandler is Test {
     address public relayer;
     MockOclDerivationConfig public derivationConfig;
 
+    struct ConsumedKey {
+        bytes32 oclId;
+        bytes32 provider;
+        bytes32 subject;
+        bytes32 requestId;
+    }
+
     TupleKey[] internal tupleKeys;
     mapping(bytes32 keyHash => bool seen) internal seenTuple;
 
-    bytes32[] internal successfulRequestIds;
-    mapping(bytes32 requestId => bool seen) internal seenRequestId;
+    ConsumedKey[] internal consumedKeys;
+    mapping(bytes32 keyHash => bool seen) internal seenConsumedKey;
 
     uint256 internal nextRequestIdSeed;
 
@@ -49,7 +56,9 @@ contract MoleculeOclDidRegistryHandler is Test {
 
         nextRequestIdSeed++;
         bytes32 requestId = keccak256(abi.encodePacked(nextRequestIdSeed, didSeed, accountSeed, tokenIdSeed));
-        if (seenRequestId[requestId]) return;
+        bytes32 consumedKeyHash =
+            keccak256(abi.encodePacked(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, requestId));
+        if (seenConsumedKey[consumedKeyHash]) return;
 
         string memory did = string(abi.encodePacked("did:odf:ed25519:", didSeed));
 
@@ -68,10 +77,15 @@ contract MoleculeOclDidRegistryHandler is Test {
         vm.prank(relayer);
         try registry.linkDid(req, hex"deadbeef", attestations) {
             _trackTuple(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
-            if (!seenRequestId[requestId]) {
-                successfulRequestIds.push(requestId);
-                seenRequestId[requestId] = true;
-            }
+            consumedKeys.push(
+                ConsumedKey({
+                    oclId: oclId,
+                    provider: DID_REGISTRY_PROVIDER_ODF,
+                    subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+                    requestId: requestId
+                })
+            );
+            seenConsumedKey[consumedKeyHash] = true;
         } catch {}
     }
 
@@ -83,12 +97,12 @@ contract MoleculeOclDidRegistryHandler is Test {
         return tupleKeys[i];
     }
 
-    function successfulRequestIdCount() external view returns (uint256) {
-        return successfulRequestIds.length;
+    function consumedKeyCount() external view returns (uint256) {
+        return consumedKeys.length;
     }
 
-    function successfulRequestIdAt(uint256 i) external view returns (bytes32) {
-        return successfulRequestIds[i];
+    function consumedKeyAt(uint256 i) external view returns (ConsumedKey memory) {
+        return consumedKeys[i];
     }
 
     function _trackTuple(bytes32 oclId, bytes32 provider, bytes32 subject) internal {
@@ -146,10 +160,13 @@ contract MoleculeOclDidRegistryInvariantTest is StdInvariant, Test {
     }
 
     function invariant_SuccessfulRequestIdsRemainConsumed() external view {
-        uint256 count = handler.successfulRequestIdCount();
+        uint256 count = handler.consumedKeyCount();
         for (uint256 i = 0; i < count; i++) {
-            bytes32 requestId = handler.successfulRequestIdAt(i);
-            assertTrue(registry.usedRequestId(requestId), "successful request id must remain consumed");
+            MoleculeOclDidRegistryHandler.ConsumedKey memory key = handler.consumedKeyAt(i);
+            assertTrue(
+                registry.usedRequestId(key.oclId, key.provider, key.subject, key.requestId),
+                "successful request id must remain consumed"
+            );
         }
     }
 

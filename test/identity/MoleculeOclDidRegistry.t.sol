@@ -232,6 +232,48 @@ contract MoleculeOclDidRegistryTest is Test {
         vm.stopPrank();
     }
 
+    /// @notice A shared `requestId` is independently consumable across distinct binding tuples:
+    ///         different `oclId` (same provider/subject), and different `subject` within the same
+    ///         `oclId`. The replay nullifier is scoped to the full `(oclId, provider, subject)`
+    ///         tuple, matching the EIP-712 binding scope.
+    function test_LinkDid_SameRequestIdAcrossDifferentTuplesAllSucceed() public {
+        bytes32 sharedRequestId = bytes32(uint256(909));
+        bytes32 oclIdA = _validOclId(505);
+        bytes32 oclIdB = _validOclId(506);
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory r1 =
+            _buildAccountRequest(oclIdA, "did:odf:ed25519:tuple-a", sharedRequestId, 1 days);
+        IMoleculeOclDidRegistry.LinkDidRequest memory r2 =
+            _buildAccountRequest(oclIdB, "did:odf:ed25519:tuple-b", sharedRequestId, 1 days);
+        IMoleculeOclDidRegistry.LinkDidRequest memory r3 = _buildRequest(
+            oclIdA,
+            "did:odf:ed25519:tuple-c",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_DATA_ROOM,
+            sharedRequestId,
+            1 days
+        );
+
+        vm.startPrank(relayer);
+        registry.linkDid(r1, _emptyProof(), _emptyAttestations());
+        registry.linkDid(r2, _emptyProof(), _emptyAttestations());
+        registry.linkDid(r3, _emptyProof(), _emptyAttestations());
+        vm.stopPrank();
+
+        assertTrue(
+            registry.usedRequestId(oclIdA, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, sharedRequestId),
+            "tuple-a not consumed"
+        );
+        assertTrue(
+            registry.usedRequestId(oclIdB, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, sharedRequestId),
+            "tuple-b not consumed"
+        );
+        assertTrue(
+            registry.usedRequestId(oclIdA, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, sharedRequestId),
+            "tuple-c not consumed"
+        );
+    }
+
     function test_RevertWhen_EmptyDidString() public {
         IMoleculeOclDidRegistry.LinkDidRequest memory req = _buildRequest(
             _validOclId(170),
@@ -839,19 +881,19 @@ contract MoleculeOclDidRegistryTest is Test {
         );
     }
 
-    function test_RevertWhen_BatchContainsDuplicateRequestId() public {
+    /// @notice A `requestId` shared across distinct subjects within the same `oclId` is
+    ///         independently consumable, since the replay nullifier is scoped to the full
+    ///         `(oclId, provider, subject)` binding tuple.
+    function test_LinkDidBatch_SameRequestIdAcrossSubjectsSucceeds() public {
         bytes32 oclId = _validOclId(141);
         bytes32 sharedRequestId = bytes32(uint256(822));
+        string memory accountDid = "did:odf:ed25519:dup1";
+        string memory dataRoomDid = "did:odf:ed25519:dup2";
 
         IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](2);
-        reqs[0] = _buildAccountRequest(oclId, "did:odf:ed25519:dup1", sharedRequestId, 1 days);
+        reqs[0] = _buildAccountRequest(oclId, accountDid, sharedRequestId, 1 days);
         reqs[1] = _buildRequest(
-            oclId,
-            "did:odf:ed25519:dup2",
-            DID_REGISTRY_PROVIDER_ODF,
-            DID_REGISTRY_SUBJECT_DATA_ROOM,
-            sharedRequestId,
-            1 days
+            oclId, dataRoomDid, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, sharedRequestId, 1 days
         );
 
         bytes[] memory proofs = new bytes[](2);
@@ -863,9 +905,27 @@ contract MoleculeOclDidRegistryTest is Test {
         attestations[0] = _emptyAttestations();
         attestations[1] = _emptyAttestations();
 
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.RequestAlreadyUsed.selector, sharedRequestId));
         vm.prank(relayer);
         registry.linkDidBatch(reqs, proofs, attestations);
+
+        assertEq(
+            registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            accountDid,
+            "account subject did not link"
+        );
+        assertEq(
+            registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
+            dataRoomDid,
+            "data room subject did not link"
+        );
+        assertTrue(
+            registry.usedRequestId(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, sharedRequestId),
+            "account requestId not consumed"
+        );
+        assertTrue(
+            registry.usedRequestId(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, sharedRequestId),
+            "data room requestId not consumed"
+        );
     }
 
     function test_RevertWhen_BatchLengthMismatch() public {
@@ -1007,7 +1067,10 @@ contract MoleculeOclDidRegistryTest is Test {
         vm.prank(relayer);
         registry.linkDid(req2, _emptyProof(), _emptyAttestations());
 
-        assertTrue(registry.usedRequestId(noopRequestId), "no-op should consume requestId");
+        assertTrue(
+            registry.usedRequestId(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, noopRequestId),
+            "no-op should consume requestId"
+        );
     }
 
     // ============================================================================

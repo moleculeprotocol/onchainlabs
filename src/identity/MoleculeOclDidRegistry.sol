@@ -55,8 +55,13 @@ contract MoleculeOclDidRegistry is
     /// @notice Role allowed to authorize UUPS implementation upgrades.
     bytes32 public constant UPGRADER_ROLE = keccak256("UPGRADER_ROLE");
 
-    /// @notice Tracks consumed request IDs to prevent replay across all OCL IDs.
-    mapping(bytes32 requestId => bool used) public usedRequestId;
+    /// @notice Tracks consumed request IDs scoped to the `(oclId, provider, subject)` tuple
+    ///         that signs and binds them. A single `requestId` value can be independently
+    ///         consumed within distinct tuples; replay within the same tuple is rejected.
+    mapping(
+        bytes32 oclId
+            => mapping(bytes32 provider => mapping(bytes32 subject => mapping(bytes32 requestId => bool used)))
+    ) public usedRequestId;
     /// @notice Active DID hash for each `(oclId, provider, subject)` tuple.
     mapping(bytes32 oclId => mapping(bytes32 provider => mapping(bytes32 subject => bytes32 didHash))) public
         activeDidHash;
@@ -78,7 +83,8 @@ contract MoleculeOclDidRegistry is
 
     /// @notice Reverts when a signed link request is submitted after its deadline.
     error RequestExpired(uint256 deadline, uint256 nowTs);
-    /// @notice Reverts when a request ID has already been consumed.
+    /// @notice Reverts when a request ID has already been consumed within its
+    ///         `(oclId, provider, subject)` binding tuple.
     error RequestAlreadyUsed(bytes32 requestId);
     /// @notice Reverts when the supplied oclId fails structural validation.
     error InvalidOclId(bytes32 oclId);
@@ -229,7 +235,9 @@ contract MoleculeOclDidRegistry is
         _validateOclIdSemanticBinding(req.oclId);
         if (bytes(req.did).length == 0) revert EmptyDid();
         if (req.deadline < block.timestamp) revert RequestExpired(req.deadline, block.timestamp);
-        if (usedRequestId[req.requestId]) revert RequestAlreadyUsed(req.requestId);
+        if (usedRequestId[req.oclId][req.provider][req.subject][req.requestId]) {
+            revert RequestAlreadyUsed(req.requestId);
+        }
 
         // --- Compute domain-bound request hash ---
         bytes32 requestHash = _hashTypedDataV4(_hashRequest(req));
@@ -240,7 +248,7 @@ contract MoleculeOclDidRegistry is
 
         // --- Mark replay nonce consumed ---
         bytes32 proofHash = keccak256(proof);
-        usedRequestId[req.requestId] = true;
+        usedRequestId[req.oclId][req.provider][req.subject][req.requestId] = true;
 
         // --- Verification MUST pass before state mutation ---
         VerificationTier tier = v.verify(requestHash, proof, attestations);

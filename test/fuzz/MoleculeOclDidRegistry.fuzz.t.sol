@@ -160,6 +160,60 @@ contract MoleculeOclDidRegistryFuzzTest is Test {
         }
     }
 
+    /// @notice Property: a shared `requestId` is independently consumable across two distinct
+    ///         `oclId` tuples (same provider, same subject). The replay nullifier is scoped to
+    ///         the full `(oclId, provider, subject)` binding tuple.
+    function testFuzz_RequestIdReusableAcrossDifferentTuples(
+        address accountSeedA,
+        address accountSeedB,
+        uint80 tokenIdA,
+        uint80 tokenIdB,
+        bytes32 requestId
+    ) public {
+        vm.assume(accountSeedA != address(0) && accountSeedB != address(0));
+        vm.assume(requestId != bytes32(0));
+        // Distinct tokenIds keep the derivation config's `accountOf(tokenId)` lookup unambiguous
+        // for both tuples, so each oclId resolves to its own canonical account.
+        vm.assume(tokenIdA != tokenIdB);
+        bytes32 oclIdA = OclIdLib.deriveEvmOclId(accountSeedA, tokenIdA);
+        bytes32 oclIdB = OclIdLib.deriveEvmOclId(accountSeedB, tokenIdB);
+        vm.assume(oclIdA != oclIdB);
+
+        mockDerivationConfig.setAccount(tokenIdA, accountSeedA);
+        mockDerivationConfig.setAccount(tokenIdB, accountSeedB);
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory rA = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclIdA,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: "did:odf:fuzz:cross-a",
+            requestId: requestId,
+            deadline: block.timestamp + 1 days
+        });
+        IMoleculeOclDidRegistry.LinkDidRequest memory rB = IMoleculeOclDidRegistry.LinkDidRequest({
+            oclId: oclIdB,
+            provider: DID_REGISTRY_PROVIDER_ODF,
+            subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+            did: "did:odf:fuzz:cross-b",
+            requestId: requestId,
+            deadline: block.timestamp + 1 days
+        });
+
+        vm.startPrank(relayer);
+        registry.linkDid(rA, _emptyProof(), _emptyAttestations());
+        registry.linkDid(rB, _emptyProof(), _emptyAttestations());
+        vm.stopPrank();
+
+        assertTrue(
+            registry.usedRequestId(oclIdA, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, requestId),
+            "tuple A nullifier not set"
+        );
+        assertTrue(
+            registry.usedRequestId(oclIdB, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, requestId),
+            "tuple B nullifier not set"
+        );
+    }
+
     function testFuzz_RevertWhen_OclIdTokenAccountBindingMismatch(
         address canonicalAccount,
         address packedAccount,
