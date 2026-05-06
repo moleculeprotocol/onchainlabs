@@ -269,7 +269,6 @@ contract MoleculeOclDidRegistry is
     }
 
     /// @notice Activates a DID for a subject and preserves prior DID history.
-    /// @return mutated True if the record was changed, false if the DID was already active (no-op).
     /// @dev
     ///  - Deactivates the prior active DID when rotating to a different DID hash.
     ///  - Each transition advances a per-`(oclId, provider, subject)` lineage counter, so every
@@ -277,7 +276,7 @@ contract MoleculeOclDidRegistry is
     ///    increasing within its tuple. Re-linking a previously used DID hash overwrites that
     ///    record's `version` with the latest activation index; earlier activations remain
     ///    observable through `DidLinked` and `DidDeactivated` event history.
-    ///  - Re-linking an already-active DID is a no-op: returns false without state change or revert.
+    ///  - Re-linking an already-active DID is a no-op: no state change, no revert, no event.
     function _upsertDid(
         bytes32 oclId,
         bytes32 provider,
@@ -289,13 +288,13 @@ contract MoleculeOclDidRegistry is
         bytes32 requestHash,
         bytes calldata proof,
         LinkDidAttestation[] calldata attestations
-    ) internal returns (bool mutated) {
+    ) internal {
         bytes32 newDidHash = keccak256(bytes(did));
         bytes32 previousDidHash = activeDidHash[oclId][provider][subject];
 
         // No-op for same active DID: skip redundant writes/events.
         if (previousDidHash == newDidHash) {
-            return false;
+            return;
         }
 
         // Deactivate the previous active DID when rotating to a new one.
@@ -320,7 +319,6 @@ contract MoleculeOclDidRegistry is
 
         activeDidHash[oclId][provider][subject] = newDidHash;
         emit DidLinked(oclId, provider, subject, did, newDidHash, nextVersion, tier, requestHash, proof, attestations);
-        return true;
     }
 
     /// @notice Builds the EIP-712 struct hash for a link request.
