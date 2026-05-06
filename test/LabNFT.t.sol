@@ -624,6 +624,75 @@ contract LabNFTTest is Test {
     }
 
     // ========================================================================
+    // Bound-Account Transfer Protection
+    // ========================================================================
+
+    function test_RevertWhen_TransferFromToBoundAccount() public {
+        MockOclDerivationConfig mockConfig = new MockOclDerivationConfig();
+        vm.prank(admin);
+        labNft.setDerivationConfig(address(mockConfig));
+
+        address boundAccount = makeAddr("boundAccount");
+        mockConfig.setAccount(0, boundAccount);
+
+        labNft.mint{value: MINT_FEE}(user1);
+
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.TransferToBoundAccountForbidden.selector, 0, boundAccount));
+        vm.prank(user1);
+        labNft.transferFrom(user1, boundAccount, 0);
+    }
+
+    function test_RevertWhen_SafeTransferFromToBoundAccount() public {
+        MockOclDerivationConfig mockConfig = new MockOclDerivationConfig();
+        vm.prank(admin);
+        labNft.setDerivationConfig(address(mockConfig));
+
+        address boundAccount = makeAddr("boundAccount");
+        mockConfig.setAccount(0, boundAccount);
+
+        labNft.mint{value: MINT_FEE}(user1);
+
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.TransferToBoundAccountForbidden.selector, 0, boundAccount));
+        vm.prank(user1);
+        labNft.safeTransferFrom(user1, boundAccount, 0);
+    }
+
+    function test_RevertWhen_MintToBoundAccount() public {
+        MockOclDerivationConfig mockConfig = new MockOclDerivationConfig();
+        vm.prank(admin);
+        labNft.setDerivationConfig(address(mockConfig));
+
+        address boundAccount = makeAddr("boundAccount");
+        mockConfig.setAccount(0, boundAccount);
+
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.TransferToBoundAccountForbidden.selector, 0, boundAccount));
+        vm.prank(user1);
+        labNft.mint{value: MINT_FEE}(boundAccount);
+    }
+
+    function test_TransferFrom_AllowedToNonBoundAddress() public {
+        MockOclDerivationConfig mockConfig = new MockOclDerivationConfig();
+        vm.prank(admin);
+        labNft.setDerivationConfig(address(mockConfig));
+        mockConfig.setAccount(0, makeAddr("boundAccount"));
+
+        labNft.mint{value: MINT_FEE}(user1);
+        vm.prank(user1);
+        labNft.transferFrom(user1, user2, 0);
+        assertEq(labNft.ownerOf(0), user2, "non-bound transfer should succeed");
+    }
+
+    function test_BoundAccountCheck_NoOpWhenConfigUnset() public {
+        // With no derivationConfig set, the pre-hook gracefully skips so deployment-window
+        // mints/transfers work. Mirrors the existing _afterTokenTransfer pattern.
+        labNft.mint{value: MINT_FEE}(user1);
+        address arbitrary = makeAddr("anywhere");
+        vm.prank(user1);
+        labNft.transferFrom(user1, arbitrary, 0);
+        assertEq(labNft.ownerOf(0), arbitrary, "transfer should succeed when config unset");
+    }
+
+    // ========================================================================
     // Mint Fee — Configuration & Enforcement
     // ========================================================================
 
@@ -786,6 +855,22 @@ contract LabNFTTest is Test {
         vm.prank(admin);
         labNft.setMintFee(fee);
     }
+
+    function testFuzz_TransferFrom_OnlyRevertsAtBoundAddress(address to) public {
+        vm.assume(to != address(0));
+        address boundAccount = makeAddr("boundAccount");
+        vm.assume(to != boundAccount);
+
+        MockOclDerivationConfig mockConfig = new MockOclDerivationConfig();
+        vm.prank(admin);
+        labNft.setDerivationConfig(address(mockConfig));
+        mockConfig.setAccount(0, boundAccount);
+
+        labNft.mint{value: MINT_FEE}(user1);
+        vm.prank(user1);
+        labNft.transferFrom(user1, to, 0);
+        assertEq(labNft.ownerOf(0), to, "any non-bound address should be acceptable");
+    }
 }
 
 // ============================================================================
@@ -866,6 +951,24 @@ contract LabNFTIntegrationTest is OnChainLabTestSetup {
             }
         }
         assertTrue(found, "OclIdentityCreated should be emitted from proxy");
+    }
+
+    function test_RevertWhen_TransferFromLabNftToItsOwnBoundAccount_PoC() public {
+        // Full-stack reproduction of the circular-ownership bypass: mint a token, deploy the bound
+        // account, then attempt to transfer the token into its own bound account via the unsafe
+        // transferFrom path. The pre-transfer hook must reject the transfer at source.
+        vm.startPrank(user1);
+        labNft.mint(user1);
+        address accountProxy = _createAndInitializeAccount(bytes32(0), 0, true);
+        vm.stopPrank();
+
+        assertEq(labNft.ownerOf(0), user1, "user1 should own tokenId 0 before attempted transfer");
+
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.TransferToBoundAccountForbidden.selector, 0, accountProxy));
+        vm.prank(user1);
+        labNft.transferFrom(user1, accountProxy, 0);
+
+        assertEq(labNft.ownerOf(0), user1, "ownership must be unchanged after rejected transfer");
     }
 }
 

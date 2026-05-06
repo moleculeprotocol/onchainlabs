@@ -64,6 +64,11 @@ interface ILabNFT {
     /// @param maximum The maximum permitted fee in wei.
     error MintFeeExceedsMaximum(uint256 newFee, uint256 maximum);
 
+    /// @notice Thrown when a transfer or mint would land the LabNFT at its own bound account.
+    /// @param tokenId The tokenId being transferred or minted.
+    /// @param boundAccount The bound account address derived from derivationConfig.
+    error TransferToBoundAccountForbidden(uint256 tokenId, address boundAccount);
+
     // ============================================================================
     // EXTERNAL FUNCTIONS — State-changing
     // ============================================================================

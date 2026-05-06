@@ -8,6 +8,7 @@ import {OnChainLab} from "src/OnChainLab.sol";
 import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
 import {ERC6551Registry} from "src/core/ERC6551Registry.sol";
 import {LabNFT} from "src/NFT/LabNFT.sol";
+import {ILabNFT} from "src/interfaces/ILabNFT.sol";
 import {MockCallContract} from "../mock/MockCallContract.sol";
 import {MockExecutor} from "../mock/MockExecutor.sol";
 import {MockFallback} from "../mock/MockFallback.sol";
@@ -371,7 +372,9 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
     }
 
     /// @notice Reverts when transferring the bound LabNFT into its own account.
-    /// @dev Prevents circular ownership that would brick the account.
+    /// @dev Prevents circular ownership that would brick the account. The source-side
+    ///      pre-transfer hook on LabNFT fires before the receiver-side onERC721Received
+    ///      revert, so the surfaced error is TransferToBoundAccountForbidden.
     function test_RevertWhen_TransferBoundNFTIntoAccount() public {
         vm.startPrank(user1);
 
@@ -380,7 +383,7 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         bytes32 salt = bytes32(0);
         accountProxy = _createAccount(salt, 0);
 
-        vm.expectRevert(IOnChainLab.SelfOwnershipNotAllowed.selector);
+        vm.expectRevert(abi.encodeWithSelector(ILabNFT.TransferToBoundAccountForbidden.selector, 0, accountProxy));
         labNft.safeTransferFrom(user1, accountProxy, 0);
 
         vm.stopPrank();

@@ -202,6 +202,19 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     // INTERNAL OVERRIDES
     // ============================================================================
 
+    /// @notice Reverts when a transfer or mint would land a LabNFT at its own bound account.
+    /// @dev Catches the unsafe transferFrom path, safeTransferFrom, and _mint uniformly via the
+    ///      Solady pre-transfer hook — every ownership-changing path funnels through here. Skipped
+    ///      while derivationConfig is unset (deployment window) so initial wiring is unblocked.
+    function _beforeTokenTransfer(address from, address to, uint256 tokenId) internal override {
+        super._beforeTokenTransfer(from, to, tokenId);
+
+        IOclDerivationConfig config = derivationConfig;
+        if (address(config) == address(0)) return;
+
+        if (to == config.accountOf(tokenId)) revert TransferToBoundAccountForbidden(tokenId, to);
+    }
+
     /// @notice Emits OCL-aware transfer metadata whenever a token lifecycle transfer occurs.
     /// @dev Mirrors ERC-721 mint, transfer, and burn semantics whenever derivation config is available.
     function _afterTokenTransfer(address from, address to, uint256 tokenId) internal override {

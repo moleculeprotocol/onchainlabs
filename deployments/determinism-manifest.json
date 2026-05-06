@@ -2,13 +2,13 @@
   "compiler": "solc-0.8.33",
   "creation_code_hashes": {
     "erc7484_registry": "0x553e9dec0c82ad7f44a4d789db9399d5e233936fc756e0aa84dc51d972f82eb6",
-    "lab_nft": "0x75df5bc0589d7f2a4875dbdfc157be75a728137255f93101828853b42dcc4d03",
+    "lab_nft": "0xd7ae778c7c9874ce374a9f92d058b59ae461b82d068f5d920221c8b791f48bcf",
     "molecule_ocl_did_registry": "0x3db7206ee285cf59ecb6f47316225cf8d568ea360f5fac12277e2ced2132d10d",
     "ocl_derivation_config": "0x8b2a62c7dc2fca6669633e5b0d44e778f0581b2f28abe21f26a1b96d7ddda5ce",
     "odf_co_attest_verifier": "0x0bafe3426e82b7b8c742ce7b4f0a2a2e8f0c6fd98565d87d57e613bebc7a3e1c",
     "on_chain_lab": "0xdc9971cd79819f7ce915c983d10a37508b1e59e65cae90fb9233d1bb65f23912",
     "on_chain_lab_beacon": "0xc361176ad4c0b8ba620ac5ad78795b1de72f94fb92f343cf9b9633ca2812a4ca",
-    "on_chain_lab_factory": "0x34a63a4796b0b2199598bb60074c8d550900002dcdb23b07a0d171aad6f52605",
+    "on_chain_lab_factory": "0x4db76a3b80c691897991676576f56aa089d66e76c7ae677acbc147b8495d3a70",
     "on_chain_lab_router": "0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1",
     "root_validator": "0x843c1a2814521d4ad60517b76cf54d7b0c639d3a7babf004b665521922adb9e9"
   },
