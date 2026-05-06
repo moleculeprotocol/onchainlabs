@@ -129,6 +129,16 @@ contract OnChainLab is
         _;
     }
 
+    /// @notice Restricts access to operations that require the account to be initialized.
+    /// @dev Reverts with NotInitialized when the root validator slot is unset, which is
+    ///      the canonical signal that initialize() has not run on this account.
+    modifier whenInitialized() {
+        if (ValidationId.unwrap(_validationStorage().rootValidator) == bytes21(0)) {
+            revert NotInitialized();
+        }
+        _;
+    }
+
     // ============================================================================
     // CONSTRUCTOR
     // ============================================================================
@@ -271,6 +281,7 @@ contract OnChainLab is
         payable
         virtual
         onlyEntryPointOrOwner
+        whenInitialized
         returns (bytes memory result)
     {
         if (operation != 0) revert InvalidOperation();
@@ -298,7 +309,12 @@ contract OnChainLab is
     ///      This enables meta-transactions where users sign messages off-chain and relayers submit them
     /// @dev Note: This function has a different signature than the ERC-6551 execute function
     ///      (no operation parameter), allowing Solidity to distinguish between the two via function overloading
-    function execute(address to, uint256 value, bytes calldata data) external payable onlyEntryPointOrOwner {
+    function execute(address to, uint256 value, bytes calldata data)
+        external
+        payable
+        onlyEntryPointOrOwner
+        whenInitialized
+    {
         state++;
         emit StateUpdated(state);
         ExecLib.execute(to, value, data);
@@ -311,7 +327,12 @@ contract OnChainLab is
     ///      enforces that ERC-7579 execution is mediated by ERC-4337 validation.
     /// @param execMode Encoded execution mode (call type, exec type, selector, payload).
     /// @param executionCalldata Encoded target/value/calldata per the ERC-7579 mode.
-    function execute(ExecMode execMode, bytes calldata executionCalldata) external payable onlyEntryPoint {
+    function execute(ExecMode execMode, bytes calldata executionCalldata)
+        external
+        payable
+        onlyEntryPoint
+        whenInitialized
+    {
         state++;
         emit StateUpdated(state);
         ExecLib.execute(execMode, executionCalldata);
@@ -321,7 +342,7 @@ contract OnChainLab is
     /// @param to Recipient address.
     /// @param amount Amount of ETH to transfer.
     /// @dev Uses a low-level call to forward all available gas.
-    function withdraw(address to, uint256 amount) external onlyEntryPointOrOwner {
+    function withdraw(address to, uint256 amount) external onlyEntryPointOrOwner whenInitialized {
         state++;
         emit StateUpdated(state);
         (bool success,) = to.call{value: amount}("");
@@ -333,7 +354,7 @@ contract OnChainLab is
     /// @dev Raises the minimum valid nonce threshold and only advances current nonce if it is below the new floor.
     /// @dev Increments `state` so that integrators tracking this counter
     ///      observe every substantive mutation of the account.
-    function invalidateNonce(uint32 newNonce) external onlyEntryPointOrOwner {
+    function invalidateNonce(uint32 newNonce) external onlyEntryPointOrOwner whenInitialized {
         ValidationManager._invalidateNonce(newNonce);
         // Bump the state counter after the nonce floor has been raised so a
         // failed invalidation does not advance the public counter.
@@ -366,6 +387,7 @@ contract OnChainLab is
         payable
         override
         onlyEntryPoint
+        whenInitialized
         returns (ValidationData validationData)
     {
         // Validation mode is 0x01, which is the default validation mode (and the only mode we support currently)
@@ -406,6 +428,7 @@ contract OnChainLab is
         payable
         override
         onlyEntryPoint
+        whenInitialized
     {
         // Bump the state counter before any module-type branching so the
         // counter advances on every accepted install regardless of which
@@ -451,6 +474,7 @@ contract OnChainLab is
         payable
         override
         onlyEntryPoint
+        whenInitialized
     {
         // Bump the state counter before module-type branching so the
         // counter advances on every accepted uninstall regardless of the
@@ -496,6 +520,7 @@ contract OnChainLab is
     function executeFromExecutor(ExecMode execMode, bytes calldata executionCalldata)
         external
         payable
+        whenInitialized
         returns (bytes[] memory returnData)
     {
         // Bump the state counter before performing any work so the counter

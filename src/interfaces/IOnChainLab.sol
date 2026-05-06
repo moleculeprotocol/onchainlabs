@@ -67,6 +67,11 @@ interface IOnChainLab {
     /// @notice Thrown when an ETH withdrawal transfer fails.
     error WithdrawFailed();
 
+    /// @notice Thrown when an account operation is attempted before initialization completes.
+    /// @dev Signals that the account proxy exists but has not been initialized through the
+    ///      factory's trusted setup, so its root validator slot is still unset.
+    error NotInitialized();
+
     // ============================================================================
     // EXTERNAL FUNCTIONS — State-changing
     // ============================================================================

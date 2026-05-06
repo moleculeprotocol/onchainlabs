@@ -32,11 +32,13 @@ import {ExecMode, CallType, CallerPolicy} from "src/types/Types.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
 import {
     CALLTYPE_SINGLE,
+    CANONICAL_CHAIN_ID,
     ERC1271_MAGICVALUE,
     MODULE_TYPE_EXECUTOR,
     MODULE_TYPE_FALLBACK,
     MODULE_TYPE_VALIDATOR
 } from "src/types/Constants.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
 import {ExecutorManager} from "src/core/ExecutorManager.sol";
 import {ERC7484Registry} from "src/ERC7484Registry/ERC7484Registry.sol";
@@ -746,6 +748,140 @@ contract OnChainLabTest is OnChainLabTestBase {
         vm.prank(user1);
         vm.expectRevert(IOnChainLab.InvalidFactory.selector);
         OnChainLab(payable(accountProxy)).initialize(address(erc7484registry), "");
+    }
+
+    // ============================================================================
+    // INITIALIZATION GUARD COVERAGE
+    // ============================================================================
+    //
+    // The global ERC-6551 registry is callable by anyone, so the canonical
+    // OCL proxy can be deployed at its deterministic address without going
+    // through OnChainLabFactory. Until factory-driven initialize() runs, the
+    // root validator slot is unset and every state-mutating entrypoint must
+    // refuse the call. The tests below deploy a raw proxy via the registry
+    // and assert each external entrypoint reverts with NotInitialized.
+
+    /// @notice Deploys an uninitialized OCL proxy at the canonical address by
+    ///         calling the ERC-6551 registry directly, mirroring the external
+    ///         attack surface exploited when bypassing the factory.
+    /// @param tokenId The LabNFT tokenId the proxy will be bound to.
+    /// @return account The deployed proxy address.
+    function _createUninitializedAccount(uint256 tokenId) internal returns (address account) {
+        bytes32 canonicalSalt = OclIdLib.deriveCanonicalSalt(address(labNft), tokenId);
+        account = erc6551Registry.createAccount(
+            address(onChainLabRouter), canonicalSalt, CANONICAL_CHAIN_ID, address(labNft), tokenId
+        );
+    }
+
+    /// @notice The 6551 execute() overload must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_Execute6551() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        vm.prank(user1);
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).execute(address(mockCallContract), 0, "", 0);
+    }
+
+    /// @notice The 4337 execute() overload must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_Execute4337() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        vm.prank(user1);
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).execute(address(mockCallContract), 0, "");
+    }
+
+    /// @notice The ERC-7579 execute(ExecMode, bytes) entrypoint must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_ExecuteErc7579() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        vm.prank(address(entryPoint));
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).execute(ExecMode.wrap(bytes32(0)), bytes(""));
+    }
+
+    /// @notice withdraw() must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_Withdraw() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+        vm.deal(account, 1 ether);
+
+        vm.prank(user1);
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).withdraw(user1, 1 ether);
+    }
+
+    /// @notice invalidateNonce() must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_InvalidateNonce() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        vm.prank(user1);
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).invalidateNonce(2);
+    }
+
+    /// @notice validateUserOp() must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_ValidateUserOp() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        PackedUserOperation memory userOp = _createUserOp(account, 0, bytes(""), bytes32(0), bytes32(0));
+
+        vm.prank(address(entryPoint));
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).validateUserOp(userOp, bytes32(0), 0);
+    }
+
+    /// @notice installModule() must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_InstallModule() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        vm.prank(address(entryPoint));
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).installModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes("data"));
+    }
+
+    /// @notice uninstallModule() must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_UninstallModule() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        vm.prank(address(entryPoint));
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).uninstallModule(MODULE_TYPE_EXECUTOR, address(mockExecutor), bytes(""));
+    }
+
+    /// @notice executeFromExecutor() must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_ExecuteFromExecutor() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        vm.prank(address(mockExecutor));
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).executeFromExecutor(ExecMode.wrap(bytes32(0)), bytes(""));
     }
 
     // ============================================================================
