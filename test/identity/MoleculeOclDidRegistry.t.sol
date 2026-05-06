@@ -1204,8 +1204,9 @@ contract MoleculeOclDidRegistryTest is Test {
         registry.linkDid(req, _emptyProof(), _emptyAttestations());
     }
 
-    /// @notice Verifies that re-linking a previously active DID increments the version correctly.
-    /// @dev Links DID-A (v1) -> DID-B (v2) -> DID-A again (v2).
+    /// @notice Verifies that re-linking a previously active DID advances the lineage counter.
+    /// @dev Links DID-A (v1) -> DID-B (v2) -> DID-A again (v3). The version assigned on
+    ///      reactivation must not collide with any prior record in the same tuple.
     function test_LinkDid_ReactivatePreviousDid_IncrementsVersion() public {
         bytes32 oclId = _validOclId(303);
         string memory didA = "did:odf:ed25519:rotation-a";
@@ -1233,25 +1234,61 @@ contract MoleculeOclDidRegistryTest is Test {
             registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didBHash);
         assertEq(version2, 2, "DID-B should be version 2");
 
-        // Re-link DID-A (v3) — creates a new record for DID-A with version 3
+        // Re-link DID-A (v3) — lineage counter advances; A's record version is overwritten.
         IMoleculeOclDidRegistry.LinkDidRequest memory req3 =
             _buildAccountRequest(oclId, didA, keccak256("rotation-req-3"), 1 days);
         vm.prank(relayer);
         registry.linkDid(req3, _emptyProof(), _emptyAttestations());
 
-        // DID-A is re-activated: its per-hash version was 1, now incremented to 2.
-        // Note: version is tracked per DID hash, not globally. DID-B got global v2, but DID-A's own version advances from 1 to 2.
         (,, uint64 version3,,,,) =
             registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didAHash);
-        assertEq(version3, 2, "Re-linked DID-A should be version 2 (per-hash version incremented from 1)");
+        assertEq(version3, 3, "Re-linked DID-A should be version 3 (lineage counter advanced)");
 
-        // DID-B should be deactivated.
-        (, bool bActive,,,,,) =
+        // DID-B should be deactivated and its prior version must remain untouched.
+        (, bool bActive, uint64 bVersion,,,,) =
             registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didBHash);
         assertFalse(bActive, "DID-B should be deactivated after DID-A re-link");
+        assertEq(bVersion, 2, "DID-B version must not collide with re-linked DID-A");
 
         // getActiveDid should return DID-A.
         string memory activeDid = registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
         assertEq(keccak256(bytes(activeDid)), keccak256(bytes(didA)), "Active DID should be DID-A");
+    }
+
+    /// @notice Asserts that across a long rotation sequence every record carries a unique version
+    ///         and the lineage counter is strictly monotonic.
+    function test_LinkDid_VersionsAreUniqueAcrossRotations() public {
+        bytes32 oclId = _validOclId(404);
+        string[5] memory dids = [
+            "did:odf:ed25519:lineage-a",
+            "did:odf:ed25519:lineage-b",
+            "did:odf:ed25519:lineage-a", // re-link
+            "did:odf:ed25519:lineage-c",
+            "did:odf:ed25519:lineage-b" // re-link
+        ];
+
+        uint64[5] memory observed;
+        for (uint256 i = 0; i < dids.length; i++) {
+            IMoleculeOclDidRegistry.LinkDidRequest memory req =
+                _buildAccountRequest(oclId, dids[i], keccak256(abi.encode("lineage-req", i)), 1 days);
+            vm.prank(relayer);
+            registry.linkDid(req, _emptyProof(), _emptyAttestations());
+            (,, uint64 v,,,,) = registry.didRecord(
+                oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, keccak256(bytes(dids[i]))
+            );
+            observed[i] = v;
+        }
+
+        assertEq(observed[0], 1, "step 1");
+        assertEq(observed[1], 2, "step 2");
+        assertEq(observed[2], 3, "step 3 (A re-linked)");
+        assertEq(observed[3], 4, "step 4");
+        assertEq(observed[4], 5, "step 5 (B re-linked)");
+
+        assertEq(
+            registry.didVersionCounter(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            5,
+            "lineage counter should reflect total transitions"
+        );
     }
 }

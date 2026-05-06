@@ -118,6 +118,48 @@ contract MoleculeOclDidRegistryFuzzTest is Test {
         vm.stopPrank();
     }
 
+    /// @notice Property: across N successful rotations on a single tuple, each record's stored
+    ///         version is strictly greater than the previous record's version.
+    function testFuzz_VersionsAreStrictlyMonotonic(
+        address accountSeed,
+        uint80 tokenIdSeed,
+        bytes32 requestSalt,
+        uint16[8] memory didSeeds
+    ) public {
+        vm.assume(accountSeed != address(0));
+        vm.assume(requestSalt != bytes32(0));
+        mockDerivationConfig.setAccount(tokenIdSeed, accountSeed);
+        bytes32 oclId = OclIdLib.deriveEvmOclId(accountSeed, tokenIdSeed);
+
+        uint64 last = 0;
+        for (uint256 i = 0; i < didSeeds.length; i++) {
+            string memory did = string(abi.encodePacked("did:odf:fuzz:", vm.toString(didSeeds[i])));
+            bytes32 didHash = keccak256(bytes(did));
+
+            // Skip the no-op early-return path (re-link of currently active hash is not a transition).
+            if (didHash == registry.activeDidHash(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT)) {
+                continue;
+            }
+
+            IMoleculeOclDidRegistry.LinkDidRequest memory req = IMoleculeOclDidRegistry.LinkDidRequest({
+                oclId: oclId,
+                provider: DID_REGISTRY_PROVIDER_ODF,
+                subject: DID_REGISTRY_SUBJECT_ACCOUNT,
+                did: did,
+                requestId: keccak256(abi.encode(requestSalt, i)),
+                deadline: block.timestamp + 1 days
+            });
+
+            vm.prank(relayer);
+            registry.linkDid(req, _emptyProof(), _emptyAttestations());
+
+            (,, uint64 v,,,,) =
+                registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didHash);
+            assertGt(v, last, "version not strictly increasing");
+            last = v;
+        }
+    }
+
     function testFuzz_RevertWhen_OclIdTokenAccountBindingMismatch(
         address canonicalAccount,
         address packedAccount,

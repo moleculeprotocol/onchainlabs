@@ -69,6 +69,12 @@ contract MoleculeOclDidRegistry is
     mapping(bytes32 provider => mapping(bytes32 subject => IDidVerifier)) public verifier;
     /// @notice Trusted canonical derivation source for `(tokenId => canonical account)` resolution.
     IOclDerivationConfig public derivationConfig;
+    /// @notice Monotonic version counter for each `(oclId, provider, subject)` DID lineage.
+    /// @dev Incremented on every successful DID transition. Guarantees that no two
+    ///      `DidLinkRecord`s within the same tuple ever share a `version`, and that
+    ///      versions are strictly increasing across the lineage.
+    mapping(bytes32 oclId => mapping(bytes32 provider => mapping(bytes32 subject => uint64 version))) public
+        didVersionCounter;
 
     /// @notice Reverts when a signed link request is submitted after its deadline.
     error RequestExpired(uint256 deadline, uint256 nowTs);
@@ -236,7 +242,6 @@ contract MoleculeOclDidRegistry is
         bytes32 proofHash = keccak256(proof);
         usedRequestId[req.requestId] = true;
 
-
         // --- Verification MUST pass before state mutation ---
         VerificationTier tier = v.verify(requestHash, proof, attestations);
 
@@ -258,9 +263,13 @@ contract MoleculeOclDidRegistry is
     /// @notice Activates a DID for a subject and preserves prior DID history.
     /// @return mutated True if the record was changed, false if the DID was already active (no-op).
     /// @dev
-    ///  - Deactivates prior active DID if it differs from the new DID.
-    ///  - Maintains monotonic version progression for DID transitions.
-    ///  - Re-linking an already-active DID returns false (no state change, no revert).
+    ///  - Deactivates the prior active DID when rotating to a different DID hash.
+    ///  - Each transition advances a per-`(oclId, provider, subject)` lineage counter, so every
+    ///    record produced by this function carries a `version` that is unique and strictly
+    ///    increasing within its tuple. Re-linking a previously used DID hash overwrites that
+    ///    record's `version` with the latest activation index; earlier activations remain
+    ///    observable through `DidLinked` and `DidDeactivated` event history.
+    ///  - Re-linking an already-active DID is a no-op: returns false without state change or revert.
     function _upsertDid(
         bytes32 oclId,
         bytes32 provider,
@@ -289,15 +298,9 @@ contract MoleculeOclDidRegistry is
         }
 
         DidLinkRecord storage next = didRecord[oclId][provider][subject][newDidHash];
-        if (next.version == 0) {
-            // First time this DID hash appears: derive version from prior active record.
-            uint64 previousVersion =
-                previousDidHash == bytes32(0) ? 0 : didRecord[oclId][provider][subject][previousDidHash].version;
-            next.version = previousVersion + 1;
-        } else {
-            // DID hash existed historically and is being re-activated: advance version.
-            next.version += 1;
-        }
+        // Lineage counter advances once per successful transition, ensuring versions are
+        // unique and strictly monotonic across the (oclId, provider, subject) tuple.
+        next.version = ++didVersionCounter[oclId][provider][subject];
         next.did = did;
         next.active = true;
         next.updatedAt = uint64(block.timestamp);
