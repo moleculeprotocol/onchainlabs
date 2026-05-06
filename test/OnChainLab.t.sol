@@ -742,4 +742,26 @@ contract OnChainLabTest is OnChainLabTestBase {
         vm.expectRevert(IOnChainLab.InvalidFactory.selector);
         OnChainLab(payable(accountProxy)).initialize(address(erc7484registry), attesters, 1, "");
     }
+
+    // ========================================================================
+    // Implementation Direct-Call Rejection
+    // ========================================================================
+
+    /// @notice Plain ETH transfers sent directly to the implementation contract revert.
+    /// @dev The implementation is only meant to execute under delegatecall via an account proxy;
+    ///      direct invocation is rejected by the SELF guard so ETH cannot get stuck.
+    function test_RevertWhen_DirectETHTransferToOnChainLabImpl() public {
+        vm.deal(address(this), 1 ether);
+        vm.expectRevert(IOnChainLab.DirectCallNotAllowed.selector);
+        (bool ok,) = payable(address(onChainLabImplementation)).call{value: 0.1 ether}("");
+        ok; // expectRevert above is the assertion
+    }
+
+    /// @notice Direct calls to the implementation with non-matching selectors revert.
+    function test_RevertWhen_DirectCallToOnChainLabImpl_NonMatchingSelector() public {
+        (bool success, bytes memory returnData) =
+            address(onChainLabImplementation).call(abi.encodeWithSelector(bytes4(0xdeadbeef)));
+        assertFalse(success, "direct call must revert");
+        assertEq(bytes4(returnData), IOnChainLab.DirectCallNotAllowed.selector, "expected DirectCallNotAllowed");
+    }
 }

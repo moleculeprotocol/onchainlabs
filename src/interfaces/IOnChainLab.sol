@@ -61,6 +61,9 @@ interface IOnChainLab {
     /// @notice Thrown when an ETH withdrawal transfer fails.
     error WithdrawFailed();
 
+    /// @notice Thrown when the implementation contract is invoked directly instead of via a proxy.
+    error DirectCallNotAllowed();
+
     // ============================================================================
     // EXTERNAL FUNCTIONS — State-changing
     // ============================================================================

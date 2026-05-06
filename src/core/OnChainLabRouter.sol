@@ -35,12 +35,20 @@ contract OnChainLabRouter {
     /// @dev Immutable to minimize attack surface; all accounts routed here share this beacon.
     address public immutable BEACON;
 
+    /// @dev Set to address(this) at construction. Used to distinguish direct calls (where
+    ///      address(this) == SELF) from delegatecall via a proxy (where address(this) is the
+    ///      caller proxy's address). This contract is only ever meant to be the delegatecall
+    ///      target of EIP-1167 account proxies; any direct invocation is rejected so ETH or
+    ///      calldata cannot get permanently stuck on the router's deployed address.
+    address private immutable SELF;
+
     // ============================================================================
     // ERRORS
     // ============================================================================
 
     error BeaconNotAContract(address beacon);
     error ImplementationNotAContract(address implementation);
+    error DirectCallNotAllowed();
 
     // ============================================================================
     // CONSTRUCTOR
@@ -51,20 +59,20 @@ contract OnChainLabRouter {
         // Ensure beacon is a deployed contract at construction time.
         if (_beacon.code.length == 0) revert BeaconNotAContract(_beacon);
         BEACON = _beacon;
+        SELF = address(this);
     }
 
     // ============================================================================
-    // RECEIVE/FALLBACK
+    // FALLBACK
     // ============================================================================
 
-    /// @notice Allows the account to receive ETH.
-    /// @dev If the implementation needs custom ETH receive logic, it should implement
-    ///      a receive/fallback path; ETH will still arrive at the Account (EIP-1167) address.
-    receive() external payable {}
-
-    /// @notice Fallback that routes all calls to the beacon's implementation via delegatecall.
-    /// @dev This is the hot path; keep it minimal for security and gas.
+    /// @notice Routes all calls to the beacon's implementation via delegatecall.
+    /// @dev This is the hot path; keep it minimal for security and gas. The payable fallback
+    ///      also handles plain ETH transfers in delegatecall context (no separate receive needed).
+    ///      Direct invocation is rejected by the SELF guard.
     fallback() external payable {
+        if (address(this) == SELF) revert DirectCallNotAllowed();
+
         address impl = IBeacon(BEACON).implementation();
 
         // Defensive: ensure the beacon returned a contract address.
