@@ -66,7 +66,7 @@ contract CrossChainDeterminismGuardTest is Test {
     bytes32 constant PINNED_ON_CHAIN_LAB_ROUTER = 0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1;
     bytes32 constant PINNED_OCL_DERIVATION_CONFIG = 0xa88d4608ce8e93a1442fe7d8b152dc3d257427fe65c5802f01b2ecf4e0078391;
     bytes32 constant PINNED_MOLECULE_OCL_DID_REGISTRY =
-        0xdfa61946a6cca0b0f054a94d5c7ada625a289fa05f6a974102d00110c5f1fab4;
+        0xc61a411594e55ca83379a2747183de8914575f1ae547291b2b9e1efdc32ca526;
     bytes32 constant PINNED_ODF_CO_ATTEST_VERIFIER = 0xb5e793f1be74cfabae2c756d7936da1ed36fa7f4e69c1770070e88b9944e0a1f;
 
     // =========================================================================

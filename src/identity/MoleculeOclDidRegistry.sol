@@ -301,14 +301,16 @@ contract MoleculeOclDidRegistry is
         // Deactivate the previous active DID when rotating to a new one.
         if (previousDidHash != bytes32(0)) {
             DidLinkRecord storage previous = didRecord[oclId][provider][subject][previousDidHash];
+            uint64 prevVersion = previous.version;
             previous.active = false;
-            emit DidDeactivated(oclId, provider, subject, previousDidHash, previous.version, requestId);
+            emit DidDeactivated(oclId, provider, subject, previousDidHash, prevVersion, requestId);
         }
 
         DidLinkRecord storage next = didRecord[oclId][provider][subject][newDidHash];
         // Lineage counter advances once per successful transition, ensuring versions are
         // unique and strictly monotonic across the (oclId, provider, subject) tuple.
-        next.version = ++didVersionCounter[oclId][provider][subject];
+        uint64 nextVersion = ++didVersionCounter[oclId][provider][subject];
+        next.version = nextVersion;
         next.did = did;
         next.active = true;
         next.updatedAt = uint64(block.timestamp);
@@ -317,7 +319,7 @@ contract MoleculeOclDidRegistry is
         next.proofBlockNumber = block.number;
 
         activeDidHash[oclId][provider][subject] = newDidHash;
-        emit DidLinked(oclId, provider, subject, did, newDidHash, next.version, tier, requestHash, proof, attestations);
+        emit DidLinked(oclId, provider, subject, did, newDidHash, nextVersion, tier, requestHash, proof, attestations);
         return true;
     }
 
