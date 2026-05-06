@@ -15,6 +15,15 @@ interface IOnChainLab {
     /// @notice Emitted when ETH is successfully withdrawn from the account.
     event WithdrawExecuted(address indexed to, uint256 amount);
 
+    /// @notice Emitted when ETH is deposited from the account into the EntryPoint.
+    /// @param amount The amount of ETH deposited.
+    event EntryPointDepositExecuted(uint256 amount);
+
+    /// @notice Emitted when ETH is withdrawn from the account's EntryPoint deposit.
+    /// @param to The recipient of the withdrawal.
+    /// @param amount The amount of ETH withdrawn.
+    event EntryPointWithdrawExecuted(address indexed to, uint256 amount);
+
     /// @notice Emitted when validator nonces are invalidated.
     event NonceInvalidated(uint32 newNonce);
 
@@ -80,6 +89,16 @@ interface IOnChainLab {
     /// @param to Recipient address.
     /// @param amount Amount of ETH to transfer.
     function withdraw(address to, uint256 amount) external;
+
+    /// @notice Tops up the account's deposit at the ERC-4337 EntryPoint.
+    /// @dev Forwards msg.value via EntryPoint.depositTo. Restricted to EntryPoint or owner.
+    function depositToEntryPoint() external payable;
+
+    /// @notice Withdraws ETH from the account's EntryPoint deposit to a recipient.
+    /// @dev Forwards to EntryPoint.withdrawTo. Restricted to EntryPoint or owner.
+    /// @param to Recipient of the withdrawn ETH.
+    /// @param amount Amount of ETH to withdraw from the EntryPoint deposit.
+    function withdrawFromEntryPoint(address payable to, uint256 amount) external;
 
     /// @notice Invalidates validator installation nonces below `newNonce`.
     /// @param newNonce The new minimum valid nonce threshold.

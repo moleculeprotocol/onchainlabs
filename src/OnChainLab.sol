@@ -326,6 +326,30 @@ contract OnChainLab is
         emit WithdrawExecuted(to, amount);
     }
 
+    /// @notice Tops up the account's deposit at the ERC-4337 EntryPoint.
+    /// @dev Forwards `msg.value` via `EntryPoint.depositTo(address(this))`. Restricted to the
+    ///      EntryPoint or the current NFT owner. Advances `state` so off-chain observers can
+    ///      detect the treasury mutation in the same way as `withdraw`.
+    function depositToEntryPoint() external payable onlyEntryPointOrOwner {
+        state++;
+        emit StateUpdated(state);
+        ENTRYPOINT.depositTo{value: msg.value}(address(this));
+        emit EntryPointDepositExecuted(msg.value);
+    }
+
+    /// @notice Withdraws ETH from the account's EntryPoint deposit to a recipient.
+    /// @dev Forwards to `EntryPoint.withdrawTo(to, amount)`. The EntryPoint's deposit ledger
+    ///      is keyed on `msg.sender`, so this is the only path by which the account can reclaim
+    ///      its own prefunded balance. Restricted to the EntryPoint or the current NFT owner.
+    /// @param to Recipient of the withdrawn ETH.
+    /// @param amount Amount of ETH to withdraw from the EntryPoint deposit.
+    function withdrawFromEntryPoint(address payable to, uint256 amount) external onlyEntryPointOrOwner {
+        state++;
+        emit StateUpdated(state);
+        ENTRYPOINT.withdrawTo(to, amount);
+        emit EntryPointWithdrawExecuted(to, amount);
+    }
+
     /// @notice Invalidates validator installation nonces below `newNonce`.
     /// @dev Raises the minimum valid nonce threshold and only advances current nonce if it is below the new floor.
     function invalidateNonce(uint32 newNonce) external onlyEntryPointOrOwner {
