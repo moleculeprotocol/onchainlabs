@@ -293,31 +293,22 @@ contract OnChainLab is
         result = ExecLib.execute(to, value, data);
     }
 
-    /// @notice ERC-4337 execute function - allows execution of transactions via account abstraction
-    /// @dev This function implements the ERC-4337 account abstraction standard, which enables:
-    ///      - Gasless transactions (via paymasters)
-    ///      - Batch transactions
-    ///      - Sponsored transactions
-    ///      - Social recovery and key rotation
-    /// @param to The target address to call
-    /// @param value The amount of native token (ETH) to send with the call
-    /// @param data The calldata to send to the target contract
-    /// @dev This function can be called in two ways:
-    ///      1. Directly by the owner (the NFT owner) - for direct interactions
-    ///      2. By the EntryPoint contract - for UserOperations submitted to the mempool
-    /// @dev The EntryPoint is the singleton contract that validates and executes UserOperations
-    ///      This enables meta-transactions where users sign messages off-chain and relayers submit them
-    /// @dev Note: This function has a different signature than the ERC-6551 execute function
-    ///      (no operation parameter), allowing Solidity to distinguish between the two via function overloading
+    /// @notice ERC-4337 execute entrypoint — dispatches a single call from the account.
+    /// @param to Target address to call.
+    /// @param value Amount of native token (wei) to forward.
+    /// @param data Calldata to send to the target.
+    /// @return result Return data from the inner call. Direct NFT-owner callers can inspect it;
+    ///         EntryPoint-mediated callers see it discarded by the EntryPoint.
     function execute(address to, uint256 value, bytes calldata data)
         external
         payable
         onlyEntryPointOrOwner
         whenInitialized
+        returns (bytes memory result)
     {
         state++;
         emit StateUpdated(state);
-        ExecLib.execute(to, value, data);
+        result = ExecLib.execute(to, value, data);
     }
 
     /// @notice ERC-7579 execution entrypoint for UserOperations.
@@ -325,6 +316,10 @@ contract OnChainLab is
     ///      The EntryPoint calls this function with `ExecMode`-encoded calldata, and the account
     ///      dispatches the execution via `ExecLib.execute`. Keeping this path EntryPoint-only
     ///      enforces that ERC-7579 execution is mediated by ERC-4337 validation.
+    /// @dev Returns nothing by design: the EntryPoint is the only caller and does not propagate
+    ///      execute's return data, so plumbing a return value through would be cosmetic. The
+    ///      signature also matches the canonical IERC7579Account interface shape; surfacing
+    ///      return data would diverge from that spec.
     /// @param execMode Encoded execution mode (call type, exec type, selector, payload).
     /// @param executionCalldata Encoded target/value/calldata per the ERC-7579 mode.
     function execute(ExecMode execMode, bytes calldata executionCalldata)
