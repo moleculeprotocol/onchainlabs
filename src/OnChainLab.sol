@@ -48,7 +48,8 @@ import {
     EXECTYPE_TRY,
     EXEC_MODE_DEFAULT,
     MODULE_TYPE_EXECUTOR,
-    MODULE_TYPE_FALLBACK
+    MODULE_TYPE_FALLBACK,
+    MODULE_TYPE_VALIDATOR
 } from "src/types/Constants.sol";
 import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
@@ -534,7 +535,9 @@ contract OnChainLab is
     }
 
     /// @notice Checks if a module typeId is supported by the account.
-    /// @dev The account currently supports Executor, Fallback, and Validator module types.
+    /// @dev The account currently supports Executor and Fallback module types installable via
+    ///      installModule(). Validators are not externally installable — the root validator is
+    ///      bound at initialize() and sealed for the account's lifetime.
     /// @param moduleTypeId The module type identifier to check for support.
     /// @return bool True if the moduleTypeId is supported, false otherwise.
     function supportsModule(uint256 moduleTypeId) external pure override returns (bool) {
@@ -593,6 +596,12 @@ contract OnChainLab is
                 return false;
             }
             return _selectorConfig(bytes4(additionalContext[0:4])).module == module;
+        } else if (moduleTypeId == MODULE_TYPE_VALIDATOR) {
+            // Guard the uninitialized case: an unset rootValidator slot extracts to address(0),
+            // which would otherwise falsely match queries for module == address(0).
+            ValidationId vId = _validationStorage().rootValidator;
+            if (ValidationId.unwrap(vId) == bytes21(0)) return false;
+            return module == address(ValidatorLib.getValidator(vId));
         } else {
             return false;
         }
