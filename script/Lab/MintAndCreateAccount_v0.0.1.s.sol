@@ -11,6 +11,7 @@ import {Script, console2} from "forge-std-1.12.0/src/Script.sol";
 import {stdJson} from "forge-std-1.12.0/src/StdJson.sol";
 
 import {OnChainLabFactory} from "src/factory/OnChainLabFactory.sol";
+import {ILabNFT} from "src/interfaces/ILabNFT.sol";
 
 contract MintAndCreateAccount is Script {
     using stdJson for string;
@@ -28,11 +29,16 @@ contract MintAndCreateAccount is Script {
         uint256 userKey = vm.envUint("MINT_USER_PRIVATE_KEY");
         address user = vm.addr(userKey);
 
+        // Read the live mint fee from the LabNFT so the broadcast forwards exactly what
+        // `LabNFT.mint` requires today; survives `setMintFee` rotations without script changes.
+        uint256 fee = ILabNFT(labNft).mintFeeWei();
+
         vm.startBroadcast(userKey);
-        (address account, uint256 tokenId) = OnChainLabFactory(factory).mintAndCreateAccount(user);
+        (address account, uint256 tokenId) = OnChainLabFactory(factory).mintAndCreateAccount{value: fee}(user);
         vm.stopBroadcast();
 
         console2.log("Mint user:", user);
+        console2.log("Mint fee (wei):", fee);
         console2.log("Factory:", factory);
         console2.log("LabNFT:", labNft);
         console2.log("Account:", account);
