@@ -822,18 +822,6 @@ contract OnChainLabTest is OnChainLabTestBase {
         OnChainLab(payable(account)).withdraw(user1, 1 ether);
     }
 
-    /// @notice invalidateNonce() must refuse calls before initialization.
-    function test_RevertWhen_NotInitialized_InvalidateNonce() public {
-        vm.prank(user1);
-        labNft.mint(user1);
-
-        address account = _createUninitializedAccount(0);
-
-        vm.prank(user1);
-        vm.expectRevert(IOnChainLab.NotInitialized.selector);
-        OnChainLab(payable(account)).invalidateNonce(2);
-    }
-
     /// @notice validateUserOp() must refuse calls before initialization.
     function test_RevertWhen_NotInitialized_ValidateUserOp() public {
         vm.prank(user1);

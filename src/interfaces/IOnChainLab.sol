@@ -5,8 +5,8 @@ import {ValidationId} from "src/types/Types.sol";
 
 /// @title IOnChainLab
 /// @notice Supplementary interface exposing OCL-specific functions not covered by existing ERC interfaces.
-/// @dev rootValidator(), currentNonce(), validNonceFrom() are provided by ValidationManager and are not
-///      redeclared here to avoid diamond-inheritance override conflicts.
+/// @dev rootValidator() is provided by ValidationManager and is not redeclared here to avoid
+///      diamond-inheritance override conflicts.
 interface IOnChainLab {
     // ============================================================================
     // EVENTS
@@ -14,9 +14,6 @@ interface IOnChainLab {
 
     /// @notice Emitted when ETH is successfully withdrawn from the account.
     event WithdrawExecuted(address indexed to, uint256 amount);
-
-    /// @notice Emitted when validator nonces are invalidated.
-    event NonceInvalidated(uint32 newNonce);
 
     /// @notice Emitted when the root validator is updated.
     event RootValidatorUpdated(ValidationId rootValidator);
@@ -88,10 +85,6 @@ interface IOnChainLab {
     /// @param to Recipient address.
     /// @param amount Amount of ETH to transfer.
     function withdraw(address to, uint256 amount) external;
-
-    /// @notice Invalidates validator installation nonces below `newNonce`.
-    /// @param newNonce The new minimum valid nonce threshold.
-    function invalidateNonce(uint32 newNonce) external;
 
     // ============================================================================
     // EXTERNAL FUNCTIONS — View

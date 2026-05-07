@@ -13,8 +13,7 @@ import {
     VALIDATION_MANAGER_STORAGE_SLOT,
     VALIDATION_TYPE_VALIDATOR,
     VALIDATION_TYPE_ROOT,
-    MODULE_TYPE_VALIDATOR,
-    MAX_NONCE_INCREMENT_SIZE
+    MODULE_TYPE_VALIDATOR
 } from "src/types/Constants.sol";
 import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
 
@@ -30,34 +29,16 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
     // TYPE DECLARATIONS
     // ============================================================================
 
-    struct ValidationConfig {
-        /// @notice Installation nonce for this validator/permission module (not related tx nonces). Used to track validator versions
-        //         and enable revocation. When a nonce is invalidated via `invalidateNonce()`, all validators
-        //         with nonces less than the invalidated nonce become unusable. Must equal `currentNonce` at
-        //         installation time. Root validator nonces are not checked during validation.
-        uint32 nonce; // 4bytes
-    }
-
     struct ValidationStorage {
-        /// @notice Root validator module that is always installed and cannot be uninstalled.
-        ///         This is the default validator that is used to validate all transactions.
+        /// @notice Root validator module bound to the account. Set once at initialization
+        ///         by `_setRootValidator` and never reassigned thereafter; the binding is
+        ///         the canonical signal that the account is initialized.
         ValidationId rootValidator;
-        /// @notice Current validator nonce for the account (not related to tx nonces)
-        uint32 currentNonce;
-        /// @notice Minimum valid nonce for the account (not related to tx nonces)
-        uint32 validNonceFrom;
-        /// @notice Configuration for each validator/permission module.
-        mapping(ValidationId => ValidationConfig) validationConfig;
     }
 
     // ============================================================================
     // ERRORS
     // ============================================================================
-
-    /// @notice Custom error for invalid nonce
-    /// @dev This error is thrown when the nonce is invalid
-    error InvalidNonce();
-    error NonceInvalidationError();
 
     /// @notice Custom error for invalid validation type
     /// @dev This error is thrown when the validation type is invalid
@@ -70,16 +51,6 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
     /// @notice Returns the root validator configured for this account.
     function rootValidator() external view returns (ValidationId) {
         return _validationStorage().rootValidator;
-    }
-
-    /// @notice Returns the current validator installation nonce for this account.
-    function currentNonce() external view returns (uint32) {
-        return _validationStorage().currentNonce;
-    }
-
-    /// @notice Returns the minimum validator nonce that is still considered valid.
-    function validNonceFrom() external view returns (uint32) {
-        return _validationStorage().validNonceFrom;
     }
 
     // ============================================================================
@@ -95,50 +66,17 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
         emit IOnChainLab.RootValidatorUpdated(_rootValidator);
     }
 
-    function _installValidation(ValidationId vId, ValidationConfig memory config, bytes calldata validatorData)
-        internal
-    {
-        ValidationStorage storage state = _validationStorage();
-        if (state.validationConfig[vId].nonce == state.currentNonce) {
-            // Only increment the nonce if it is the same as the current nonce
-            unchecked {
-                state.currentNonce++;
-            }
-        }
-        // Since we are installing a new validator, the nonce must be the same as the current nonce.
-        // Also, the nonce that is already stored in the account for this validator should be less than the new nonce.
-        // If this validator has never been installed before, then the nonce that is already stored in the account for this validator will be 0 (since 0 is the default null value for uint32)
-        if (state.currentNonce != config.nonce || state.validationConfig[vId].nonce >= config.nonce) {
-            revert InvalidNonce();
-        }
-        // Store the new validator config for this validator
-        state.validationConfig[vId] = config;
+    /// @notice Dispatches the validator's onInstall hook and emits the lifecycle event.
+    /// @dev Only validator and root validation types are recognised; any other type is a no-op.
+    ///      Callers (e.g. `OnChainLab.initialize`) are expected to enforce type expectations
+    ///      ahead of this call.
+    function _installValidation(ValidationId vId, bytes calldata validatorData) internal {
         ValidationType vType = ValidatorLib.getType(vId);
         if (vType == VALIDATION_TYPE_VALIDATOR || vType == VALIDATION_TYPE_ROOT) {
-            // If the validatorType is validator or root, install the validator
-            // Get the address of the validator from the ValidationId
             IValidator validator = ValidatorLib.getValidator(vId);
             validator.onInstall(validatorData);
             emit IERC7579Account.ModuleInstalled(MODULE_TYPE_VALIDATOR, address(validator));
         }
-    }
-
-    /// @notice Invalidates validator nonces below `nonce`.
-    /// @dev Allows raising the validity floor independently of current install cursor.
-    function _invalidateNonce(uint32 nonce) internal {
-        ValidationStorage storage state = _validationStorage();
-        // As a precaution, cast to uint256 so `currentNonce + MAX_NONCE_INCREMENT_SIZE` cannot overflow at uint32 max.
-        if (uint256(state.currentNonce) + uint256(MAX_NONCE_INCREMENT_SIZE) < uint256(nonce)) {
-            revert NonceInvalidationError();
-        }
-        if (nonce <= state.validNonceFrom) {
-            revert InvalidNonce();
-        }
-        state.validNonceFrom = nonce;
-        if (state.currentNonce < state.validNonceFrom) {
-            state.currentNonce = state.validNonceFrom;
-        }
-        emit IOnChainLab.NonceInvalidated(nonce);
     }
 
     function _validateUserOp(
@@ -168,9 +106,9 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
 
     /**
      * @dev Returns a pointer to the ValidationStorage struct stored at the predefined storage slot.
-     *      This function allows internal contracts to read and modify the ValidationStorage state of the account, such as the root validator,
-     *      current nonce, valid nonce range, and configs for different validator modules, in a consistent and upgradeable way.
-     *      sUses inline assembly to set the storage pointer to the slot defined by VALIDATION_MANAGER_STORAGE_SLOT.
+     *      Allows internal contracts to read and write the account's bound root validator in an
+     *      upgrade-safe way. Uses inline assembly to set the storage pointer to the slot defined
+     *      by VALIDATION_MANAGER_STORAGE_SLOT.
      * @return state A storage pointer to the ValidationStorage struct at the predefined slot
      */
     function _validationStorage() internal pure returns (ValidationStorage storage state) {

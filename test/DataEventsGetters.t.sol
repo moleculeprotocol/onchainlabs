@@ -44,7 +44,6 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     event ModuleRevoked(address indexed module, address indexed attester, uint48 revocationTime);
     event AttesterTrustConfigured(address indexed account, uint8 threshold, address[] attesters);
     event WithdrawExecuted(address indexed to, uint256 amount);
-    event NonceInvalidated(uint32 newNonce);
     event FallbackSelectorInstalled(
         bytes4 indexed selector, address indexed module, CallType callType, CallerPolicy callerPolicy
     );
@@ -52,34 +51,6 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
 
     function setUp() public override {
         super.setUp();
-    }
-
-    // ========================================================================
-    // NonceInvalidated event
-    // ========================================================================
-
-    function test_InvalidateNonce_EmitsNonceInvalidated() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.expectEmit(true, true, true, true);
-        emit NonceInvalidated(5);
-
-        vm.prank(user1);
-        account.invalidateNonce(5);
-    }
-
-    function test_InvalidateNonce_EmitsWhenOnlyValidNonceFromChanges() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        // currentNonce starts at 2 (after install). Set validNonceFrom to 2 (which is <= currentNonce).
-        // This should still emit.
-        vm.expectEmit(true, true, true, true);
-        emit NonceInvalidated(2);
-
-        vm.prank(user1);
-        account.invalidateNonce(2);
     }
 
     // ========================================================================

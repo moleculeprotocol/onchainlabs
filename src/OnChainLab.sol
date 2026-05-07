@@ -191,9 +191,7 @@ contract OnChainLab is
         _setRootValidator(DEFAULT_ROOT_VALIDATOR);
 
         // Install the root validator
-        ValidationConfig memory config = ValidationConfig({nonce: uint32(1)});
-        vs.currentNonce = 1;
-        _installValidation(DEFAULT_ROOT_VALIDATOR, config, validatorData);
+        _installValidation(DEFAULT_ROOT_VALIDATOR, validatorData);
     }
 
     // ============================================================================
@@ -348,18 +346,6 @@ contract OnChainLab is
         (bool success,) = to.call{value: amount}("");
         if (!success) revert WithdrawFailed();
         emit WithdrawExecuted(to, amount);
-    }
-
-    /// @notice Invalidates validator installation nonces below `newNonce`.
-    /// @dev Raises the minimum valid nonce threshold and only advances current nonce if it is below the new floor.
-    /// @dev Increments `state` so that integrators tracking this counter
-    ///      observe every substantive mutation of the account.
-    function invalidateNonce(uint32 newNonce) external onlyEntryPointOrOwner whenInitialized {
-        ValidationManager._invalidateNonce(newNonce);
-        // Bump the state counter after the nonce floor has been raised so a
-        // failed invalidation does not advance the public counter.
-        state++;
-        emit StateUpdated(state);
     }
 
     /// @notice ERC-6551 interface check for signer validity.
