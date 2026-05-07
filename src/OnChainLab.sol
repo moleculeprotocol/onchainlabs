@@ -59,6 +59,8 @@ import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
 import {IOnChainLabBeacon} from "src/interfaces/IOnChainLabBeacon.sol";
 
+import {SafeTransferLib} from "solady-0.1.26/src/utils/SafeTransferLib.sol";
+
 /// @title OnChainLab
 /// @notice ERC-6551/4337/7579 compatible account with modular execution and validation.
 /// @dev Uses ERC-7739 for signature verification with an ECDSA fallback.
@@ -339,12 +341,13 @@ contract OnChainLab is
     /// @notice Sends ETH from the account to a recipient.
     /// @param to Recipient address.
     /// @param amount Amount of ETH to transfer.
-    /// @dev Uses a low-level call to forward all available gas.
+    /// @dev Uses solady's SafeTransferLib so the recipient cannot inflate caller memory
+    ///      by returning a large payload — the call site never copies returndata. Reverts
+    ///      with SafeTransferLib.ETHTransferFailed if the recipient rejects the transfer.
     function withdraw(address to, uint256 amount) external onlyEntryPointOrOwner whenInitialized {
         state++;
         emit StateUpdated(state);
-        (bool success,) = to.call{value: amount}("");
-        if (!success) revert WithdrawFailed();
+        SafeTransferLib.safeTransferETH(to, amount);
         emit WithdrawExecuted(to, amount);
     }
 

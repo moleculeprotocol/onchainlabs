@@ -3,6 +3,7 @@ pragma solidity ^0.8.33;
 
 import {ERC721} from "solady-0.1.26/src/tokens/ERC721.sol";
 import {LibString} from "solady-0.1.26/src/utils/LibString.sol";
+import {SafeTransferLib} from "solady-0.1.26/src/utils/SafeTransferLib.sol";
 import {Initializable} from "@openzeppelin-contracts-5.6.0/proxy/utils/Initializable.sol";
 import {AccessControl} from "@openzeppelin-contracts-5.6.0/access/AccessControl.sol";
 import {UUPSUpgradeable} from "@openzeppelin-contracts-5.6.0/proxy/utils/UUPSUpgradeable.sol";
@@ -156,11 +157,13 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     }
 
     /// @notice Withdraws all ETH held by the contract to the caller.
-    /// @dev Restricted to DEFAULT_ADMIN_ROLE. Reverts if the ETH transfer fails.
+    /// @dev Restricted to DEFAULT_ADMIN_ROLE. Uses solady's SafeTransferLib so the
+    ///      recipient cannot inflate caller memory by returning a large payload — the
+    ///      call site never copies returndata. Reverts with
+    ///      SafeTransferLib.ETHTransferFailed if the transfer is rejected.
     function withdraw() external onlyRole(DEFAULT_ADMIN_ROLE) {
         uint256 balance = address(this).balance;
-        (bool success,) = payable(msg.sender).call{value: balance}("");
-        if (!success) revert WithdrawFailed();
+        SafeTransferLib.safeTransferETH(msg.sender, balance);
         emit Withdrawn(msg.sender, balance);
     }
 

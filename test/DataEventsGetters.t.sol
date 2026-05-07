@@ -16,6 +16,7 @@ import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {MODULE_TYPE_EXECUTOR, MODULE_TYPE_FALLBACK} from "src/types/Constants.sol";
 import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
+import {SafeTransferLib} from "solady-0.1.26/src/utils/SafeTransferLib.sol";
 import {CallType, CallerPolicy} from "src/types/Types.sol";
 import {CALLTYPE_SINGLE} from "src/types/Constants.sol";
 import {SelectorManager} from "src/core/SelectorManager.sol";
@@ -23,7 +24,7 @@ import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {MockFallback} from "test/mock/MockFallback.sol";
 
-/// @notice Minimal contract that rejects ETH transfers (for testing WithdrawFailed).
+/// @notice Minimal contract that rejects ETH transfers (for testing the failure path of withdraw).
 contract RejectETH {
     receive() external payable {
         revert("no ETH");
@@ -218,7 +219,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // WithdrawExecuted event + WithdrawFailed revert
+    // WithdrawExecuted event + ETH transfer failure revert
     // ========================================================================
 
     function test_Withdraw_EmitsWithdrawExecuted() public {
@@ -245,7 +246,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
 
         RejectETH rejecter = new RejectETH();
 
-        vm.expectRevert(IOnChainLab.WithdrawFailed.selector);
+        vm.expectRevert(SafeTransferLib.ETHTransferFailed.selector);
         vm.prank(user1);
         account.withdraw(address(rejecter), 0.5 ether);
     }
