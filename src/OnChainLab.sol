@@ -186,8 +186,9 @@ contract OnChainLab is
         if (vType != VALIDATION_TYPE_ROOT) {
             revert InvalidValidationType();
         }
-        // Set the root validator
-        _setRootValidator(DEFAULT_ROOT_VALIDATOR);
+        // Bind the account to its root validator. The slot is one-shot: the
+        // AlreadyInitialized guard above prevents any later reassignment.
+        vs.rootValidator = DEFAULT_ROOT_VALIDATOR;
 
         // Install the root validator
         _installValidation(DEFAULT_ROOT_VALIDATOR, validatorData);

@@ -15,7 +15,6 @@ import {
     VALIDATION_TYPE_ROOT,
     MODULE_TYPE_VALIDATOR
 } from "src/types/Constants.sol";
-import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
 
 /**
  * ValidationManager inherits from SelectorManager and ExecutorManager to provide
@@ -31,8 +30,8 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
 
     struct ValidationStorage {
         /// @notice Root validator module bound to the account. Set once at initialization
-        ///         by `_setRootValidator` and never reassigned thereafter; the binding is
-        ///         the canonical signal that the account is initialized.
+        ///         and never reassigned thereafter; the binding is the canonical signal
+        ///         that the account is initialized.
         ValidationId rootValidator;
     }
 
@@ -56,15 +55,6 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
     // ============================================================================
     // INTERNAL FUNCTIONS
     // ============================================================================
-
-    /// @notice Sets the root validator for the account
-    /// @dev This function sets the root validator for the account and emits an event
-    /// @param _rootValidator The new root ValidationId to set
-    function _setRootValidator(ValidationId _rootValidator) internal {
-        ValidationStorage storage vs = _validationStorage();
-        vs.rootValidator = _rootValidator;
-        emit IOnChainLab.RootValidatorUpdated(_rootValidator);
-    }
 
     /// @notice Dispatches the validator's onInstall hook and emits the lifecycle event.
     /// @dev Only validator and root validation types are recognised; any other type is a no-op.

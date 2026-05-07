@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.33;
 
-import {ValidationId} from "src/types/Types.sol";
-
 /// @title IOnChainLab
 /// @notice Supplementary interface exposing OCL-specific functions not covered by existing ERC interfaces.
 /// @dev rootValidator() is provided by ValidationManager and is not redeclared here to avoid
@@ -14,9 +12,6 @@ interface IOnChainLab {
 
     /// @notice Emitted when ETH is successfully withdrawn from the account.
     event WithdrawExecuted(address indexed to, uint256 amount);
-
-    /// @notice Emitted when the root validator is updated.
-    event RootValidatorUpdated(ValidationId rootValidator);
 
     /// @notice Emitted when the account state counter is incremented.
     event StateUpdated(uint256 newState);
