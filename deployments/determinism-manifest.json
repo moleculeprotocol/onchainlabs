@@ -3,9 +3,9 @@
   "creation_code_hashes": {
     "erc7484_registry": "0xb97300b6a1d6e98f180038dc07b2cefdc117791a96d94255d5c59443cf2accf1",
     "lab_nft": "0x9f8107a0fe2ffae17bfe1848ed1f728376d7112125809b69fff342e8a652e394",
-    "molecule_ocl_did_registry": "0x3da3e89c1835314ff8926382716e715115418fbbd025d0d991c7f8fd63c381ca",
+    "molecule_ocl_did_registry": "0xbc44f56c710607a1db1f1d59ddd3f035a5a75ec62cab9de6049a5f22a650eaad",
     "ocl_derivation_config": "0xa88d4608ce8e93a1442fe7d8b152dc3d257427fe65c5802f01b2ecf4e0078391",
-    "odf_co_attest_verifier": "0xb5e793f1be74cfabae2c756d7936da1ed36fa7f4e69c1770070e88b9944e0a1f",
+    "odf_co_attest_verifier": "0xa9d2f1f4e15724a33f09a4d716d450ac7a40b03c523ad89475ff42db5120ebf3",
     "on_chain_lab": "0xa510589f79eedd9c604ce14a29d2cd6665f607ed96788d1be89ccb893640ca5d",
     "on_chain_lab_beacon": "0xc361176ad4c0b8ba620ac5ad78795b1de72f94fb92f343cf9b9633ca2812a4ca",
     "on_chain_lab_factory": "0xfc1c7d6b8f8fb41a0cb78cabf22b34e4ca3307d7deba1e68a2ae4808eebf2592",
