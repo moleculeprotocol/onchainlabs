@@ -7,7 +7,7 @@ import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {ExecutorManager} from "src/core/ExecutorManager.sol";
 import {SelectorManager} from "src/core/SelectorManager.sol";
 import {ValidatorLib} from "src/utils/ValidationTypeLib.sol";
-import {ValidationId, ValidationType, ValidationMode, ValidationData} from "src/types/Types.sol";
+import {ValidationId, ValidationType, ValidationData} from "src/types/Types.sol";
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {
     VALIDATION_MANAGER_STORAGE_SLOT,
@@ -79,29 +79,17 @@ abstract contract ValidationManager is EIP712, ExecutorManager, SelectorManager 
         }
     }
 
-    function _validateUserOp(
-        ValidationMode vMode,
-        ValidationId vId,
-        PackedUserOperation calldata op,
-        bytes32 userOpHash
-    ) internal returns (ValidationData validationData) {
-        // Get the ValidationStorage object from the account's storage
-        ValidationStorage storage vs = _validationStorage();
-        // Save the userOp to the memory so we can modify it
-        PackedUserOperation memory userOp = op;
-        // Extract the signature from the userOp
-        bytes calldata userOpSig = op.signature;
-        unchecked {
-            // Extract the type of the validator from the ValidationId
-            // This should be root validator
-            ValidationType vType = ValidatorLib.getType(vId);
-            // We currently only support root validator
-            if (vType != VALIDATION_TYPE_ROOT) {
-                revert InvalidValidationType();
-            }
-            // call getValidator which returns the IValidator interface and call validateUserOp on it, returning the result as a ValidationData
-            validationData = ValidationData.wrap(ValidatorLib.getValidator(vId).validateUserOp(userOp, userOpHash));
-        }
+    /// @notice Dispatches signature validation for a UserOperation to the bound validator.
+    /// @dev Forwards the calldata UserOp directly so the per-tx hot path avoids a memory copy.
+    ///      Only the root validation type is currently supported; any other type reverts with
+    ///      InvalidValidationType.
+    function _validateUserOp(ValidationId vId, PackedUserOperation calldata op, bytes32 userOpHash)
+        internal
+        returns (ValidationData validationData)
+    {
+        ValidationType vType = ValidatorLib.getType(vId);
+        if (vType != VALIDATION_TYPE_ROOT) revert InvalidValidationType();
+        validationData = ValidationData.wrap(ValidatorLib.getValidator(vId).validateUserOp(op, userOpHash));
     }
 
     /**

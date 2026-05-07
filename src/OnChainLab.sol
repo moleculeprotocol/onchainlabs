@@ -32,7 +32,6 @@ import {
     ValidationType,
     ValidationId,
     ValidationData,
-    ValidationMode,
     ExecMode,
     ExecType,
     ExecModeSelector,
@@ -376,13 +375,7 @@ contract OnChainLab is
         whenInitialized
         returns (ValidationData validationData)
     {
-        // Validation mode is 0x01, which is the default validation mode (and the only mode we support currently)
-        // forge-lint: disable-next-line(unsafe-typecast) // 0x01 fits into bytes1 and is an expected constant.
-        ValidationMode validationMode = ValidationMode.wrap(bytes1(hex"01"));
-        // The root validator is the default root validator
-        ValidationId rootValidatorId = DEFAULT_ROOT_VALIDATOR;
-        // Call the validateUserOp function in the ValidationManager contract
-        validationData = ValidationManager._validateUserOp(validationMode, rootValidatorId, userOp, userOpHash);
+        validationData = ValidationManager._validateUserOp(DEFAULT_ROOT_VALIDATOR, userOp, userOpHash);
 
         // Inline assembly block to refund excess ETH to the EntryPoint (caller) if missingAccountFunds > 0.
         // This is an ERC-4337 pattern: EntryPoint sends funds to the account for validation costs,
