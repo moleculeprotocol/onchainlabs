@@ -76,9 +76,9 @@ interface IOnChainLabFactory {
     /// @param newConfig Address of the derivation config contract.
     function setDerivationConfig(address newConfig) external;
 
-    /// @notice Re-runs account initialization checks through the factory.
-    /// @param account The account address to initialize.
-    function initializeAccount(address account) external;
+    /// @notice Re-runs canonical account initialization for a LabNFT tokenId.
+    /// @param tokenId The LabNFT token ID whose canonical account should be initialized.
+    function initializeAccount(uint256 tokenId) external;
 
     // ============================================================================
     // EXTERNAL FUNCTIONS — View (existing)

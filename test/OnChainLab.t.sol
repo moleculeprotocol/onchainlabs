@@ -232,7 +232,7 @@ contract OnChainLabTest is OnChainLabTestBase {
         assertTrue(rootValidator.isInitialized(account), "Account should already be initialized");
 
         vm.startSnapshotGas("AccountInitialization");
-        _initializeAccount(account);
+        _initializeAccount(tokenId);
         uint256 gasUsed = vm.stopSnapshotGas("AccountInitialization");
     }
 

@@ -768,8 +768,8 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
         assertEq(OnChainLab(payable(account2)).state(), 0, "Account2 state should remain 0");
 
         // Verify accounts can be initialized independently
-        _initializeAccount(account1);
-        _initializeAccount(account2);
+        _initializeAccount(uint256(1));
+        _initializeAccount(uint256(2));
 
         // Verify all accounts can be initialized and root validator is set
         assertEq(rootValidator.isInitialized(account1), true, "Account1 should be initialized with root validator");
