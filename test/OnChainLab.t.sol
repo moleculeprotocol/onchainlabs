@@ -29,6 +29,7 @@ import {ExecLib} from "src/utils/ExecLib.sol";
 import {
     CANONICAL_CHAIN_ID,
     ERC1271_MAGICVALUE,
+    ERC1271_INVALID,
     MODULE_TYPE_EXECUTOR,
     MODULE_TYPE_FALLBACK,
     MODULE_TYPE_VALIDATOR
@@ -393,8 +394,8 @@ contract OnChainLabTest is OnChainLabTestBase {
         assertEq(result, IERC1271.isValidSignature.selector, "Valid ECDSA signature should return magic value");
     }
 
-    /// @notice ERC-1271 isValidSignature with an invalid signature returns bytes4(0)
-    function test_IsValidSignature_InvalidSignatureReturnsZero() public {
+    /// @notice ERC-1271 isValidSignature with an invalid signature returns the canonical EIP-1271 invalid sentinel
+    function test_IsValidSignature_InvalidSignatureReturnsErc1271Invalid() public {
         createOclAccount();
 
         bytes32 messageHash = keccak256("coverage test message");
@@ -403,7 +404,7 @@ contract OnChainLabTest is OnChainLabTestBase {
         bytes memory signature = abi.encodePacked(r, s, v);
 
         bytes4 result = OnChainLab(payable(accountProxy)).isValidSignature(messageHash, signature);
-        assertEq(result, bytes4(0), "Invalid signature should return bytes4(0)");
+        assertEq(result, ERC1271_INVALID, "Invalid signature should return ERC1271_INVALID (0xffffffff)");
     }
 
     // ============================================================================

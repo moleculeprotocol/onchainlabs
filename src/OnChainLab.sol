@@ -47,7 +47,8 @@ import {
     EXECTYPE_TRY,
     EXEC_MODE_DEFAULT,
     MODULE_TYPE_EXECUTOR,
-    MODULE_TYPE_FALLBACK
+    MODULE_TYPE_FALLBACK,
+    ERC1271_INVALID
 } from "src/types/Constants.sol";
 import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
@@ -655,7 +656,7 @@ contract OnChainLab is
     /// @param signature The signature bytes to validate
     /// @return magicValue The magic value indicating validation result:
     ///         - IERC1271.isValidSignature.selector (0x1626ba7e) if valid
-    ///         - bytes4(0) if invalid
+    ///         - ERC1271_INVALID (0xffffffff) if invalid
     ///         - 0x77390001 if ERC-7739 format detected (for cross-chain replay protection)
     /// @dev This function implements a two-tier validation strategy:
     ///      1. First tries ERC-7739 validation (nested EIP-712 with enhanced cross-chain protection)
@@ -677,11 +678,14 @@ contract OnChainLab is
         // 7739 provides enhanced crosschain replay protection, which is key for crosschain Labs.
         bytes4 erc7739Result = ERC7739.isValidSignature(hash, signature);
 
-        // If ERC7739 returns invalid (0xffffffff), fall back to simple ECDSA
-        // This allows backward compatibility with simple signatures
-        if (erc7739Result == bytes4(0xffffffff)) {
+        // If ERC-7739 rejects the signature with the canonical EIP-1271 invalid
+        // sentinel, fall back to plain ECDSA so the account remains compatible
+        // with callers that sign over a raw hash rather than the 7739 nested form.
+        if (erc7739Result == ERC1271_INVALID) {
             bool isValid = SignatureChecker.isValidSignatureNow(owner(), hash, signature);
-            return isValid ? IERC1271.isValidSignature.selector : bytes4(0);
+            // Reuse erc7739Result (== ERC1271_INVALID) on the failure branch so
+            // both validation paths surface the same canonical invalid sentinel.
+            return isValid ? IERC1271.isValidSignature.selector : erc7739Result;
         }
 
         // Return ERC7739's result (valid, invalid, or detection magic value 0x77390001)
