@@ -150,8 +150,8 @@ contract ERC7484Registry is IERC7484Registry {
         if (attesters.length == 0 || threshold == 0 || threshold > attesters.length) return false;
         if (!_isSortedAndUnique(attesters)) return false;
 
-        uint256 validCount = 0;
-        for (uint256 i = 0; i < attesters.length; i++) {
+        uint256 validCount;
+        for (uint256 i; i < attesters.length; ++i) {
             AttestationRecord memory attestation = _attestations[module][attesters[i]];
             if (attestation.createdAt == 0) continue;
             if (attestation.revocationTime != 0) continue;
@@ -166,9 +166,9 @@ contract ERC7484Registry is IERC7484Registry {
     // ============================================================================
 
     function _checkWithAttesters(address module, address[] memory attesters, uint256 threshold) internal view {
-        uint256 validCount = 0;
+        uint256 validCount;
 
-        for (uint256 i = 0; i < attesters.length; i++) {
+        for (uint256 i; i < attesters.length; ++i) {
             AttestationRecord memory attestation = _attestations[module][attesters[i]];
 
             // Skip if not attested
@@ -192,9 +192,9 @@ contract ERC7484Registry is IERC7484Registry {
         address[] memory attesters,
         uint256 threshold
     ) internal view {
-        uint256 validCount = 0;
+        uint256 validCount;
 
-        for (uint256 i = 0; i < attesters.length; i++) {
+        for (uint256 i; i < attesters.length; ++i) {
             AttestationRecord memory attestation = _attestations[module][attesters[i]];
 
             // Skip if not attested

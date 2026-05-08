@@ -198,7 +198,7 @@ contract MoleculeOclDidRegistry is
             revert BatchLengthMismatch(len, proofs.length, attestations.length);
         }
 
-        for (uint256 i = 0; i < len; i++) {
+        for (uint256 i; i < len; ++i) {
             _linkDid(reqs[i], proofs[i], attestations[i]);
         }
     }

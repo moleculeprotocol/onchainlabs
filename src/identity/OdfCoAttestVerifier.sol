@@ -79,7 +79,7 @@ contract OdfCoAttestVerifier is EIP712, AccessControl, IDidVerifier {
         address kamuRecovered;
         address moleculeRecovered;
 
-        for (uint256 i = 0; i < 2; i++) {
+        for (uint256 i; i < 2; ++i) {
             if (attestations[i].verifierId != VERIFIER_ID) {
                 revert VerifierIdMismatch(VERIFIER_ID, attestations[i].verifierId);
             }
