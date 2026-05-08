@@ -17,7 +17,7 @@ abstract contract SelectorManager {
     }
 
     struct SelectorStorage {
-        mapping(bytes4 => SelectorConfig) selectorConfig;
+        mapping(bytes4 selector => SelectorConfig config) selectorConfig;
     }
 
     // ============================================================================

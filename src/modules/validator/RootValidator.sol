@@ -29,7 +29,7 @@ contract RootValidator is IValidator {
     // STATE VARIABLES
     // ============================================================================
 
-    mapping(address => EcdsaValidatorStorage) public ecdsaValidatorStorage;
+    mapping(address smartAccount => EcdsaValidatorStorage store) public ecdsaValidatorStorage;
 
     // ============================================================================
     // EVENTS
