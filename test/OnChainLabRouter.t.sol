@@ -18,12 +18,46 @@ interface IFallbackTrigger {
     function nonExistentFunction() external;
 }
 
+/// @dev Minimal forwarding harness that delegatecalls every incoming call into a target contract.
+///      Used in unit tests to exercise the Router's fallback behavior under delegatecall context
+///      (where address(this) != Router's SELF), since direct calls to the Router are rejected.
+contract MockRouterProxy {
+    address public immutable TARGET;
+
+    constructor(address _target) {
+        TARGET = _target;
+    }
+
+    receive() external payable {
+        (bool ok,) = TARGET.delegatecall("");
+        if (!ok) {
+            assembly {
+                returndatacopy(0, 0, returndatasize())
+                revert(0, returndatasize())
+            }
+        }
+    }
+
+    fallback() external payable {
+        (bool ok, bytes memory ret) = TARGET.delegatecall(msg.data);
+        if (!ok) {
+            assembly {
+                revert(add(ret, 0x20), mload(ret))
+            }
+        }
+        assembly {
+            return(add(ret, 0x20), mload(ret))
+        }
+    }
+}
+
 // =============================================================================
 // UNIT TESTS — No fork, fast, isolated. Uses MockBeacon + mock implementations.
 // =============================================================================
 
 contract OnChainLabRouterUnitTest is Test {
     OnChainLabRouter public router;
+    MockRouterProxy public routerProxy;
     MockBeacon public mockBeacon;
 
     // A minimal contract to serve as a valid implementation (has code, won't match selectors).
@@ -35,6 +69,8 @@ contract OnChainLabRouterUnitTest is Test {
         mockLargeReturnImpl = new MockLargeReturnContract();
         mockBeacon = new MockBeacon(address(mockRevertImpl));
         router = new OnChainLabRouter(address(mockBeacon));
+        // Forwarding harness used by tests that need to exercise the Router under delegatecall.
+        routerProxy = new MockRouterProxy(address(router));
     }
 
     // =========================================================================
@@ -60,17 +96,17 @@ contract OnChainLabRouterUnitTest is Test {
     }
 
     // =========================================================================
-    // Fallback Tests
+    // Fallback Tests (exercised via MockRouterProxy delegatecall harness)
     // =========================================================================
 
     /// @notice Verify revert data is propagated exactly through the router's assembly.
     function test_FallbackBubblesRevertData() public {
-        // mockBeacon already points to mockRevertImpl.
-        // Cast router as MockRevertContract to make a Solidity-level call that triggers the fallback,
-        // which delegatecalls into the real MockRevertContract implementation.
-        // In delegatecall context, msg.sender is preserved as address(this).
+        // mockBeacon already points to mockRevertImpl. Calling through the proxy harness puts
+        // the Router in delegatecall context (address(this) != SELF), so the SELF guard passes
+        // and the Router's assembly forwards into MockRevertContract. msg.sender is preserved
+        // through both delegatecalls, so MockRevertContract observes the test contract as the caller.
         vm.expectRevert(abi.encodeWithSelector(MockRevertContract.MockError.selector, uint256(42), address(this)));
-        MockRevertContract(address(router)).alwaysReverts(42);
+        MockRevertContract(address(routerProxy)).alwaysReverts(42);
     }
 
     /// @notice Verify large return data is handled correctly by the assembly returndatacopy.
@@ -78,9 +114,9 @@ contract OnChainLabRouterUnitTest is Test {
         // Point beacon at the large return contract
         mockBeacon.setImplementation(address(mockLargeReturnImpl));
 
-        // Call largeReturn() through the router
+        // Call largeReturn() through the proxy harness so the Router executes under delegatecall.
         (bool success, bytes memory returnData) =
-            address(router).call(abi.encodeWithSelector(MockLargeReturnContract.largeReturn.selector));
+            address(routerProxy).call(abi.encodeWithSelector(MockLargeReturnContract.largeReturn.selector));
         assertTrue(success, "Call through router should succeed");
 
         // Decode the return data
@@ -95,36 +131,50 @@ contract OnChainLabRouterUnitTest is Test {
         assertEq(keccak256(decoded), keccak256(expected), "Large return data should be byte-identical");
     }
 
-    /// @notice Non-matching selector should revert (implementation has no fallback).
+    /// @notice Non-matching selector at the implementation should revert when routed through the proxy.
     function test_FallbackWithNonMatchingSelector() public {
-        (bool success,) = address(router).call(abi.encodeWithSelector(bytes4(0xdeadbeef)));
+        (bool success,) = address(routerProxy).call(abi.encodeWithSelector(bytes4(0xdeadbeef)));
         assertFalse(success, "Call with non-matching selector should revert");
     }
 
     // =========================================================================
-    // Receive Function Tests
+    // Direct-Call Rejection (SELF guard)
     // =========================================================================
 
-    /// @notice Router's receive() should accept plain ETH.
-    function test_ReceiveAcceptsPlainETH() public {
+    /// @notice Router rejects plain ETH transfers sent directly to its address.
+    function test_RevertWhen_DirectETHTransferToRouter() public {
         vm.deal(address(this), 1 ether);
-        (bool success,) = payable(address(router)).call{value: 0.1 ether}("");
-        assertTrue(success, "Router should accept plain ETH");
-        assertEq(address(router).balance, 0.1 ether, "Router balance should be 0.1 ether");
+        vm.expectRevert(OnChainLabRouter.DirectCallNotAllowed.selector);
+        (bool ok,) = payable(address(router)).call{value: 0.1 ether}("");
+        ok; // suppress unused warning; the expectRevert above is the assertion
+    }
+
+    /// @notice Router rejects direct calls with a non-matching selector.
+    function test_RevertWhen_DirectCallToRouter_NonMatchingSelector() public {
+        (bool success, bytes memory returnData) = address(router).call(abi.encodeWithSelector(bytes4(0xdeadbeef)));
+        assertFalse(success, "direct call must revert");
+        assertEq(bytes4(returnData), OnChainLabRouter.DirectCallNotAllowed.selector, "expected DirectCallNotAllowed");
+    }
+
+    /// @notice Direct calls to the explicit external view functions still work — they bypass the fallback.
+    function test_DirectViewCallsToRouterStillWork() public view {
+        // Both calls go to declared external functions, not the fallback, so the SELF guard does not apply.
+        router.implementation();
+        router.beacon();
     }
 
     // =========================================================================
-    // Error Path Tests
+    // Error Path Tests (via MockRouterProxy delegatecall harness)
     // =========================================================================
 
     /// @notice Fallback must revert when beacon returns address(0) as implementation.
     function test_RevertWhen_BeaconReturnsZeroAddressImplementation() public {
         MockBeacon zeroBeacon = new MockBeacon(address(0));
         OnChainLabRouter zeroRouter = new OnChainLabRouter(address(zeroBeacon));
+        MockRouterProxy zeroProxy = new MockRouterProxy(address(zeroRouter));
 
-        // Use IFallbackTrigger for a Solidity-level call that triggers the fallback.
         vm.expectRevert(abi.encodeWithSelector(OnChainLabRouter.ImplementationNotAContract.selector, address(0)));
-        IFallbackTrigger(address(zeroRouter)).nonExistentFunction();
+        IFallbackTrigger(address(zeroProxy)).nonExistentFunction();
     }
 
     /// @notice Fallback must revert when beacon returns an EOA as implementation.
@@ -132,9 +182,10 @@ contract OnChainLabRouterUnitTest is Test {
         address eoa = makeAddr("implEoa");
         MockBeacon eoaBeacon = new MockBeacon(eoa);
         OnChainLabRouter eoaRouter = new OnChainLabRouter(address(eoaBeacon));
+        MockRouterProxy eoaProxy = new MockRouterProxy(address(eoaRouter));
 
         vm.expectRevert(abi.encodeWithSelector(OnChainLabRouter.ImplementationNotAContract.selector, eoa));
-        IFallbackTrigger(address(eoaRouter)).nonExistentFunction();
+        IFallbackTrigger(address(eoaProxy)).nonExistentFunction();
     }
 
     /// @notice When beacon's implementation() itself reverts, the router must propagate the revert payload.
@@ -142,9 +193,10 @@ contract OnChainLabRouterUnitTest is Test {
         MockBeacon revertBeacon = new MockBeacon(address(mockRevertImpl));
         revertBeacon.setRevertMode(true);
         OnChainLabRouter revertRouter = new OnChainLabRouter(address(revertBeacon));
+        MockRouterProxy revertProxy = new MockRouterProxy(address(revertRouter));
 
         // The beacon's implementation() will revert, which should bubble up with exact payload.
-        (bool success, bytes memory returnData) = address(revertRouter).call(abi.encodeWithSelector(bytes4(0x12345678)));
+        (bool success, bytes memory returnData) = address(revertProxy).call(abi.encodeWithSelector(bytes4(0x12345678)));
         assertFalse(success, "Call should revert when beacon implementation() reverts");
 
         // Verify the beacon's revert message was propagated, not swallowed.
@@ -161,15 +213,9 @@ contract OnChainLabRouterUnitTest is Test {
     function test_BeaconIsImmutable() public {
         address beaconBefore = router.BEACON();
 
-        // Perform various operations
-        // 1. Send ETH
-        vm.deal(address(this), 1 ether);
-        payable(address(router)).call{value: 0.01 ether}("");
-
-        // 2. Call fallback (will revert, but that's fine)
+        // Direct invocations (ETH or fallback) revert by design via the SELF guard; we exercise
+        // the surfaces that are still callable to confirm BEACON remains stable.
         address(router).call(abi.encodeWithSelector(bytes4(0xdeadbeef)));
-
-        // 3. Call view functions
         router.implementation();
         router.beacon();
 
@@ -207,21 +253,13 @@ contract OnChainLabRouterUnitTest is Test {
         new OnChainLabRouter(eoa);
     }
 
-    /// @notice Arbitrary calldata should not cause panics or memory corruption in the router.
-    function testFuzz_FallbackForwardsArbitraryCalldata(bytes calldata data) public {
-        // Bound calldata to <= 8KB to keep runs diagnostic and avoid noise from huge payloads.
+    /// @notice Direct calls to the router with any calldata revert via the SELF guard.
+    function testFuzz_RevertWhen_DirectCallToRouter(bytes calldata data) public {
         vm.assume(data.length <= 8192);
 
-        (bool success,) = address(router).call(data);
-
-        if (data.length == 0) {
-            // Empty calldata routes to receive() — must succeed.
-            assertTrue(success, "Empty calldata should hit receive() and succeed");
-        }
-        // Non-empty calldata: the implementation (MockRevertContract) will revert for unmatched
-        // selectors with empty data — this is standard Solidity behavior when there is no fallback.
-        // The core invariant: no out-of-gas panics or memory corruption from the router's
-        // calldatacopy/returndatacopy assembly, regardless of input size or content.
+        (bool success, bytes memory returnData) = address(router).call(data);
+        assertFalse(success, "direct calls to router must revert");
+        assertEq(bytes4(returnData), OnChainLabRouter.DirectCallNotAllowed.selector, "expected DirectCallNotAllowed");
     }
 }
 

@@ -88,6 +88,13 @@ contract OnChainLab is
     /// @dev Treated as a trusted singleton.
     IEntryPoint public immutable ENTRYPOINT;
 
+    /// @dev Set to address(this) at construction. Used by the receive/fallback guards to
+    ///      reject any direct interaction with the implementation; the contract is only ever
+    ///      meant to execute via delegatecall through an EIP-1167 account proxy. When invoked
+    ///      under delegatecall, address(this) is the caller proxy's address (not SELF), so
+    ///      legitimate proxy traffic flows through unimpeded.
+    address private immutable SELF;
+
     /// @notice State counter that tracks the number of executions performed by this account
     /// @dev This variable is incremented with each execution to track state changes
     ///      It can be used to prevent users from modifying the state of the account before a transfer of ownership
@@ -131,6 +138,7 @@ contract OnChainLab is
         FACTORY = msg.sender;
         DEFAULT_ROOT_VALIDATOR = ValidationId.wrap(bytes21(abi.encodePacked(bytes1(0x00), _rootValidator)));
         ENTRYPOINT = _entrypoint;
+        SELF = address(this);
         /// @notice Set the root validator of the implementation contract's storage to a sentinel value, "deadbeef"
         ///         This marks that the constructor ran, but there is no real validator associated with the implementation contract's storage.
         ///         The implementation storage is not used in a proxy pattern, so this prevents misuse of the implementation.
@@ -177,13 +185,18 @@ contract OnChainLab is
     // RECEIVE / FALLBACK
     // ============================================================================
 
-    /// @notice Accepts plain ETH transfers.
-    /// @dev Empty calldata transfers hit receive, not fallback.
-    receive() external payable {}
+    /// @notice Accepts plain ETH transfers when invoked via the account proxy delegatecall chain.
+    /// @dev Empty calldata transfers hit receive, not fallback. Direct invocation of the
+    ///      implementation contract is rejected so ETH cannot get stuck on the bare impl.
+    receive() external payable {
+        if (address(this) == SELF) revert DirectCallNotAllowed();
+    }
 
     /// @notice Dispatches fallback calls via registered selector modules.
-    /// @dev Enforces selector policy and registry checks before executing.
+    /// @dev Enforces selector policy and registry checks before executing. Direct invocation of
+    ///      the implementation contract is rejected before any state mutation.
     fallback() external payable {
+        if (address(this) == SELF) revert DirectCallNotAllowed();
         // Increment the state counter to track the number of executions performed by this account to prevent fraud.
         state++;
         emit StateUpdated(state);
@@ -311,6 +324,30 @@ contract OnChainLab is
         (bool success,) = to.call{value: amount}("");
         if (!success) revert WithdrawFailed();
         emit WithdrawExecuted(to, amount);
+    }
+
+    /// @notice Tops up the account's deposit at the ERC-4337 EntryPoint.
+    /// @dev Forwards `msg.value` via `EntryPoint.depositTo(address(this))`. Restricted to the
+    ///      EntryPoint or the current NFT owner. Advances `state` so off-chain observers can
+    ///      detect the treasury mutation in the same way as `withdraw`.
+    function depositToEntryPoint() external payable onlyEntryPointOrOwner {
+        state++;
+        emit StateUpdated(state);
+        ENTRYPOINT.depositTo{value: msg.value}(address(this));
+        emit EntryPointDepositExecuted(msg.value);
+    }
+
+    /// @notice Withdraws ETH from the account's EntryPoint deposit to a recipient.
+    /// @dev Forwards to `EntryPoint.withdrawTo(to, amount)`. The EntryPoint's deposit ledger
+    ///      is keyed on `msg.sender`, so this is the only path by which the account can reclaim
+    ///      its own prefunded balance. Restricted to the EntryPoint or the current NFT owner.
+    /// @param to Recipient of the withdrawn ETH.
+    /// @param amount Amount of ETH to withdraw from the EntryPoint deposit.
+    function withdrawFromEntryPoint(address payable to, uint256 amount) external onlyEntryPointOrOwner {
+        state++;
+        emit StateUpdated(state);
+        ENTRYPOINT.withdrawTo(to, amount);
+        emit EntryPointWithdrawExecuted(to, amount);
     }
 
     /// @notice Invalidates validator installation nonces below `newNonce`.

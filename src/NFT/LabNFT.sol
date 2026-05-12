@@ -9,7 +9,7 @@ import {UUPSUpgradeable} from "@openzeppelin-contracts-5.6.0/proxy/utils/UUPSUpg
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {ILabNFT} from "src/interfaces/ILabNFT.sol";
-import {INITIAL_LAB_MINT_FEE_WEI} from "src/types/Constants.sol";
+import {INITIAL_LAB_MINT_FEE_WEI, MAX_LAB_MINT_FEE_WEI} from "src/types/Constants.sol";
 
 /// @title LabNFT
 /// @notice ERC-721 token used to bind OnChainLab accounts. Deployed behind an ERC1967 proxy (UUPS).
@@ -90,8 +90,11 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
 
     /// @notice Updates the public-mint fee.
     /// @dev Pass 0 to disable the fee (e.g., promotional minting windows or testnet deployments).
-    /// @param newFee The new fee in wei.
+    ///      Reverts if `newFee` exceeds `MAX_LAB_MINT_FEE_WEI` to prevent values that would
+    ///      brick `mint()` (e.g. an accidentally fat-fingered admin call).
+    /// @param newFee The new fee in wei. Must be <= MAX_LAB_MINT_FEE_WEI.
     function setMintFee(uint256 newFee) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (newFee > MAX_LAB_MINT_FEE_WEI) revert MintFeeExceedsMaximum(newFee, MAX_LAB_MINT_FEE_WEI);
         mintFeeWei = newFee;
         emit MintFeeUpdated(newFee);
     }
@@ -198,6 +201,19 @@ contract LabNFT is Initializable, ERC721, AccessControl, UUPSUpgradeable, ILabNF
     // ============================================================================
     // INTERNAL OVERRIDES
     // ============================================================================
+
+    /// @notice Reverts when a transfer or mint would land a LabNFT at its own bound account.
+    /// @dev Catches the unsafe transferFrom path, safeTransferFrom, and _mint uniformly via the
+    ///      Solady pre-transfer hook — every ownership-changing path funnels through here. Skipped
+    ///      while derivationConfig is unset (deployment window) so initial wiring is unblocked.
+    function _beforeTokenTransfer(address from, address to, uint256 tokenId) internal override {
+        super._beforeTokenTransfer(from, to, tokenId);
+
+        IOclDerivationConfig config = derivationConfig;
+        if (address(config) == address(0)) return;
+
+        if (to == config.accountOf(tokenId)) revert TransferToBoundAccountForbidden(tokenId, to);
+    }
 
     /// @notice Emits OCL-aware transfer metadata whenever a token lifecycle transfer occurs.
     /// @dev Mirrors ERC-721 mint, transfer, and burn semantics whenever derivation config is available.

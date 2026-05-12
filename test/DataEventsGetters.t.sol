@@ -44,6 +44,8 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     event ModuleRevoked(address indexed module, address indexed attester, uint48 revocationTime);
     event AttesterTrustConfigured(address indexed account, uint8 threshold, address[] attesters);
     event WithdrawExecuted(address indexed to, uint256 amount);
+    event EntryPointDepositExecuted(uint256 amount);
+    event EntryPointWithdrawExecuted(address indexed to, uint256 amount);
     event NonceInvalidated(uint32 newNonce);
     event FallbackSelectorInstalled(
         bytes4 indexed selector, address indexed module, CallType callType, CallerPolicy callerPolicy
@@ -278,6 +280,82 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
         vm.expectRevert(IOnChainLab.WithdrawFailed.selector);
         vm.prank(user1);
         account.withdraw(address(rejecter), 0.5 ether);
+    }
+
+    // ========================================================================
+    // EntryPoint Deposit / Withdraw
+    // ========================================================================
+
+    function test_DepositToEntryPoint_IncreasesEntryPointBalance() public {
+        createOclAccount();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+        vm.deal(user1, 1 ether);
+
+        uint256 depositBefore = entryPoint.balanceOf(payable(accountProxy));
+        uint256 stateBefore = account.state();
+
+        vm.expectEmit(true, true, true, true);
+        emit EntryPointDepositExecuted(0.5 ether);
+
+        vm.prank(user1);
+        account.depositToEntryPoint{value: 0.5 ether}();
+
+        assertEq(
+            entryPoint.balanceOf(payable(accountProxy)) - depositBefore,
+            0.5 ether,
+            "EntryPoint balance should increase by msg.value"
+        );
+        assertEq(account.state(), stateBefore + 1, "state must advance");
+    }
+
+    function test_WithdrawFromEntryPoint_DecreasesEntryPointBalanceAndPaysRecipient() public {
+        createOclAccount();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+
+        // Pre-deposit so there is a balance to withdraw
+        vm.deal(user1, 1 ether);
+        vm.prank(user1);
+        account.depositToEntryPoint{value: 0.5 ether}();
+
+        address payable recipient = payable(makeAddr("epRecipient"));
+        uint256 recipientBefore = recipient.balance;
+        uint256 depositBefore = entryPoint.balanceOf(payable(accountProxy));
+        uint256 stateBefore = account.state();
+
+        vm.expectEmit(true, true, true, true);
+        emit EntryPointWithdrawExecuted(recipient, 0.3 ether);
+
+        vm.prank(user1);
+        account.withdrawFromEntryPoint(recipient, 0.3 ether);
+
+        assertEq(
+            depositBefore - entryPoint.balanceOf(payable(accountProxy)),
+            0.3 ether,
+            "EntryPoint deposit should decrease by amount"
+        );
+        assertEq(recipient.balance - recipientBefore, 0.3 ether, "recipient should receive amount");
+        assertEq(account.state(), stateBefore + 1, "state must advance");
+    }
+
+    function test_RevertWhen_DepositToEntryPoint_NonOwner() public {
+        createOclAccount();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+        address attacker = makeAddr("attacker");
+        vm.deal(attacker, 1 ether);
+
+        vm.expectRevert(IOnChainLab.InvalidCaller.selector);
+        vm.prank(attacker);
+        account.depositToEntryPoint{value: 0.1 ether}();
+    }
+
+    function test_RevertWhen_WithdrawFromEntryPoint_NonOwner() public {
+        createOclAccount();
+        OnChainLab account = OnChainLab(payable(accountProxy));
+        address attacker = makeAddr("attacker");
+
+        vm.expectRevert(IOnChainLab.InvalidCaller.selector);
+        vm.prank(attacker);
+        account.withdrawFromEntryPoint(payable(attacker), 0.1 ether);
     }
 
     // ========================================================================

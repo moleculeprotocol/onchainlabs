@@ -1,16 +1,16 @@
 {
   "compiler": "solc-0.8.33",
   "creation_code_hashes": {
-    "erc7484_registry": "0xb97300b6a1d6e98f180038dc07b2cefdc117791a96d94255d5c59443cf2accf1",
-    "lab_nft": "0x9f8107a0fe2ffae17bfe1848ed1f728376d7112125809b69fff342e8a652e394",
-    "molecule_ocl_did_registry": "0xbc44f56c710607a1db1f1d59ddd3f035a5a75ec62cab9de6049a5f22a650eaad",
-    "ocl_derivation_config": "0xa88d4608ce8e93a1442fe7d8b152dc3d257427fe65c5802f01b2ecf4e0078391",
-    "odf_co_attest_verifier": "0xa9d2f1f4e15724a33f09a4d716d450ac7a40b03c523ad89475ff42db5120ebf3",
-    "on_chain_lab": "0xa510589f79eedd9c604ce14a29d2cd6665f607ed96788d1be89ccb893640ca5d",
+    "erc7484_registry": "0x553e9dec0c82ad7f44a4d789db9399d5e233936fc756e0aa84dc51d972f82eb6",
+    "lab_nft": "0xd7ae778c7c9874ce374a9f92d058b59ae461b82d068f5d920221c8b791f48bcf",
+    "molecule_ocl_did_registry": "0x3db7206ee285cf59ecb6f47316225cf8d568ea360f5fac12277e2ced2132d10d",
+    "ocl_derivation_config": "0x8b2a62c7dc2fca6669633e5b0d44e778f0581b2f28abe21f26a1b96d7ddda5ce",
+    "odf_co_attest_verifier": "0x0bafe3426e82b7b8c742ce7b4f0a2a2e8f0c6fd98565d87d57e613bebc7a3e1c",
+    "on_chain_lab": "0x07e8edb622a9e788ff3fd59e58dc7a5db455629f227afefbd17ab29376463399",
     "on_chain_lab_beacon": "0xc361176ad4c0b8ba620ac5ad78795b1de72f94fb92f343cf9b9633ca2812a4ca",
-    "on_chain_lab_factory": "0x4b78a9c514f72903e52e0ec08f1c0536ef086d01f09f389e8b7fd375f75297f4",
-    "on_chain_lab_router": "0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1",
-    "root_validator": "0x6386f1068b4a69c7dadd04d3f1d2502513da7a10808b54d68ea5e6b50b4b6287"
+    "on_chain_lab_factory": "0x84024edef0e44cd6fab9d06884c8b299877190e2f19000afd39131262e13f04f",
+    "on_chain_lab_router": "0xb84040cce4e14c9e6fe43c650130db93734074c0501a2d9a30b1222e3691b512",
+    "root_validator": "0x7421c661f9d0bf80aaaeabe7a1250644d79289e4bf66ca852ebce7479f206451"
   },
   "deploy_params": {
     "beacon_owner": "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8",
