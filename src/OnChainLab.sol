@@ -367,8 +367,11 @@ contract OnChainLab is
     /// @notice Tops up the account's deposit at the ERC-4337 EntryPoint.
     /// @dev Forwards `msg.value` via `EntryPoint.depositTo(address(this))`. Restricted to the
     ///      EntryPoint or the current NFT owner. Advances `state` so off-chain observers can
-    ///      detect the treasury mutation in the same way as `withdraw`.
-    function depositToEntryPoint() external payable onlyEntryPointOrOwner {
+    ///      detect the treasury mutation in the same way as `withdraw`. Guarded by
+    ///      `whenInitialized` for parity with `withdraw` / `execute` / `installModule` and the
+    ///      other state-mutating entrypoints — an uninitialized OCL must not be reachable on
+    ///      any path that mutates account state.
+    function depositToEntryPoint() external payable onlyEntryPointOrOwner whenInitialized {
         state++;
         emit StateUpdated(state);
         ENTRYPOINT.depositTo{value: msg.value}(address(this));
@@ -379,9 +382,12 @@ contract OnChainLab is
     /// @dev Forwards to `EntryPoint.withdrawTo(to, amount)`. The EntryPoint's deposit ledger
     ///      is keyed on `msg.sender`, so this is the only path by which the account can reclaim
     ///      its own prefunded balance. Restricted to the EntryPoint or the current NFT owner.
+    ///      Guarded by `whenInitialized` so the LabNFT owner of an uninitialized OCL cannot
+    ///      drain ETH that any party may have deposited under this address via the
+    ///      permissionless `EntryPoint.depositTo(thisOCL)` external entrypoint.
     /// @param to Recipient of the withdrawn ETH.
     /// @param amount Amount of ETH to withdraw from the EntryPoint deposit.
-    function withdrawFromEntryPoint(address payable to, uint256 amount) external onlyEntryPointOrOwner {
+    function withdrawFromEntryPoint(address payable to, uint256 amount) external onlyEntryPointOrOwner whenInitialized {
         state++;
         emit StateUpdated(state);
         ENTRYPOINT.withdrawTo(to, amount);

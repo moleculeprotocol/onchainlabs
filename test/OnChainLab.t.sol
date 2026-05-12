@@ -976,6 +976,35 @@ contract OnChainLabTest is OnChainLabTestBase {
         OnChainLab(payable(account)).executeFromExecutor(ExecMode.wrap(bytes32(0)), bytes(""));
     }
 
+    /// @notice depositToEntryPoint() must refuse calls before initialization.
+    function test_RevertWhen_NotInitialized_DepositToEntryPoint() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+        vm.deal(user1, 1 ether);
+
+        vm.prank(user1);
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).depositToEntryPoint{value: 1 ether}();
+    }
+
+    /// @notice withdrawFromEntryPoint() must refuse calls before initialization.
+    /// @dev Without the guard, the LabNFT owner of an uninitialized OCL could drain ETH that
+    ///      any party may have deposited under this address via `EntryPoint.depositTo(thisOCL)`
+    ///      — the permissionless external entrypoint on the EntryPoint accepts deposits to any
+    ///      address.
+    function test_RevertWhen_NotInitialized_WithdrawFromEntryPoint() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        vm.prank(user1);
+        vm.expectRevert(IOnChainLab.NotInitialized.selector);
+        OnChainLab(payable(account)).withdrawFromEntryPoint(payable(user1), 1 ether);
+    }
+
     // ============================================================================
     // STATE COUNTER COVERAGE
     // ============================================================================
@@ -1719,6 +1748,7 @@ contract OnChainLabTest is OnChainLabTestBase {
         assertFalse(success, "direct call must revert");
         assertEq(bytes4(returnData), IOnChainLab.DirectCallNotAllowed.selector, "expected DirectCallNotAllowed");
     }
+
     // ============================================================================
     // WRONG-CHAIN SEMANTICS
     // ============================================================================

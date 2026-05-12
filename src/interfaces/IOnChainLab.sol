@@ -22,7 +22,6 @@ interface IOnChainLab {
     /// @param amount The amount of ETH withdrawn.
     event EntryPointWithdrawExecuted(address indexed to, uint256 amount);
 
-
     /// @notice Emitted when the account state counter is incremented.
     event StateUpdated(uint256 newState);
 
@@ -105,7 +104,6 @@ interface IOnChainLab {
     /// @param to Recipient of the withdrawn ETH.
     /// @param amount Amount of ETH to withdraw from the EntryPoint deposit.
     function withdrawFromEntryPoint(address payable to, uint256 amount) external;
-
 
     // ============================================================================
     // EXTERNAL FUNCTIONS — View
