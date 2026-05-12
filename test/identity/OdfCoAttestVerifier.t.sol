@@ -108,6 +108,14 @@ contract OdfCoAttestVerifierTest is Test {
         new OdfCoAttestVerifier(kamuAddr, kamuAddr, admin);
     }
 
+    /// @notice Asserts the constructor rejects a zero admin. Without this check, deploying
+    ///         with `_admin == address(0)` permanently locks attester rotation — no
+    ///         callable address holds DEFAULT_ADMIN_ROLE.
+    function test_RevertWhen_DeployedWithZeroAdmin() public {
+        vm.expectRevert(abi.encodeWithSelector(OdfCoAttestVerifier.InvalidAdminAddress.selector, address(0)));
+        new OdfCoAttestVerifier(kamuAddr, moleculeAddr, address(0));
+    }
+
     // ============================================================================
     // VERIFY HAPPY PATH
     // ============================================================================
@@ -387,6 +395,74 @@ contract OdfCoAttestVerifierTest is Test {
         vm.expectRevert(abi.encodeWithSelector(OdfCoAttestVerifier.AttesterCollision.selector, kamuAddr));
         vm.prank(admin);
         verifier.setMoleculeAttester(kamuAddr);
+    }
+
+    // ============================================================================
+    // ATOMIC ATTESTER ROTATION
+    // ============================================================================
+
+    /// @notice Asserts the atomic setter writes both slots and emits both update events
+    ///         within a single transaction.
+    function test_SetAttesters_AtomicSwap() public {
+        address newKamu = makeAddr("atomic-new-kamu");
+        address newMolecule = makeAddr("atomic-new-molecule");
+
+        vm.expectEmit(true, true, false, false, address(verifier));
+        emit OdfCoAttestVerifier.KamuAttesterUpdated(kamuAddr, newKamu);
+        vm.expectEmit(true, true, false, false, address(verifier));
+        emit OdfCoAttestVerifier.MoleculeAttesterUpdated(moleculeAddr, newMolecule);
+
+        vm.prank(admin);
+        verifier.setAttesters(newKamu, newMolecule);
+
+        assertEq(verifier.kamuAttester(), newKamu, "kamu not updated");
+        assertEq(verifier.moleculeAttester(), newMolecule, "molecule not updated");
+    }
+
+    /// @notice Asserts the atomic setter handles a rotation whose new pair overlaps the
+    ///         current pair — promoting the existing Molecule attester into Kamu's slot
+    ///         while introducing a fresh Molecule attester. The per-attester setters
+    ///         cannot perform such a rotation directly because each enforces non-collision
+    ///         against the unchanged sibling; the atomic path only checks the two new
+    ///         addresses against each other.
+    function test_SetAttesters_HandlesOverlapWithCurrent() public {
+        address newKamu = moleculeAddr; // promote molecule into kamu's slot
+        address newMolecule = makeAddr("fresh-molecule");
+
+        vm.prank(admin);
+        verifier.setAttesters(newKamu, newMolecule);
+
+        assertEq(verifier.kamuAttester(), newKamu, "kamu must be the prior molecule address");
+        assertEq(verifier.moleculeAttester(), newMolecule, "molecule must be the fresh address");
+    }
+
+    function test_RevertWhen_SetAttesters_KamuZero() public {
+        vm.expectRevert(abi.encodeWithSelector(OdfCoAttestVerifier.InvalidAttesterAddress.selector, address(0)));
+        vm.prank(admin);
+        verifier.setAttesters(address(0), makeAddr("any-molecule"));
+    }
+
+    function test_RevertWhen_SetAttesters_MoleculeZero() public {
+        vm.expectRevert(abi.encodeWithSelector(OdfCoAttestVerifier.InvalidAttesterAddress.selector, address(0)));
+        vm.prank(admin);
+        verifier.setAttesters(makeAddr("any-kamu"), address(0));
+    }
+
+    function test_RevertWhen_SetAttesters_Collision() public {
+        address dupe = makeAddr("dupe");
+        vm.expectRevert(abi.encodeWithSelector(OdfCoAttestVerifier.AttesterCollision.selector, dupe));
+        vm.prank(admin);
+        verifier.setAttesters(dupe, dupe);
+    }
+
+    function test_RevertWhen_SetAttesters_NonAdmin() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IAccessControl.AccessControlUnauthorizedAccount.selector, randomUser, verifier.ADMIN_ROLE()
+            )
+        );
+        vm.prank(randomUser);
+        verifier.setAttesters(makeAddr("k"), makeAddr("m"));
     }
 
     // ============================================================================

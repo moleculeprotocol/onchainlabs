@@ -12,6 +12,12 @@ import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.so
 import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
 import {MoleculeOclDidRegistry} from "src/identity/MoleculeOclDidRegistry.sol";
 import {MockUpgradedMoleculeOclDidRegistry} from "test/mock/MockUpgradedMoleculeOclDidRegistry.sol";
+import {
+    MockUpgradedMoleculeOclDidRegistryWithBadEip712Name
+} from "test/mock/MockUpgradedMoleculeOclDidRegistryWithBadEip712Name.sol";
+import {
+    MockUpgradedMoleculeOclDidRegistryWithBadEip712Version
+} from "test/mock/MockUpgradedMoleculeOclDidRegistryWithBadEip712Version.sol";
 import {MockDidVerifier} from "test/mock/MockDidVerifier.sol";
 import {MockOclDerivationConfig} from "test/mock/MockOclDerivationConfig.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
@@ -204,6 +210,39 @@ contract MoleculeOclDidRegistryTest is Test {
         );
     }
 
+    /// @notice Asserts that an upgrade target whose EIP-712 domain `name` differs from the
+    ///         current implementation's is rejected. Off-chain signers depend on a stable
+    ///         domain across upgrades; without this check a name swap silently invalidates
+    ///         every in-flight signed request.
+    function test_RevertWhen_UpgradeChangesEip712Name() public {
+        address badImpl = address(new MockUpgradedMoleculeOclDidRegistryWithBadEip712Name());
+        vm.expectRevert(MoleculeOclDidRegistry.EIP712NameChanged.selector);
+        vm.prank(admin);
+        registry.upgradeToAndCall(badImpl, "");
+    }
+
+    /// @notice Asserts that an upgrade target whose EIP-712 domain `version` differs from
+    ///         the current implementation's is rejected. Same rationale as the name check.
+    function test_RevertWhen_UpgradeChangesEip712Version() public {
+        address badImpl = address(new MockUpgradedMoleculeOclDidRegistryWithBadEip712Version());
+        vm.expectRevert(MoleculeOclDidRegistry.EIP712VersionChanged.selector);
+        vm.prank(admin);
+        registry.upgradeToAndCall(badImpl, "");
+    }
+
+    // ============================================================================
+    // STATIC CONSTANTS
+    // ============================================================================
+
+    /// @notice Guards the EIP-712 constants against future drift past OZ's `ShortString`
+    ///         limit. Above 31 bytes the constructor falls back to writing storage on the
+    ///         implementation (not the proxy), and `eip712Domain()` reads back empty
+    ///         strings forever. This test fails CI if a maintainer ever crosses the limit.
+    function test_StaticConstants_Eip712NameAndVersionWithinShortStringLimit() public pure {
+        assertLe(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_NAME).length, 31, "EIP-712 name must fit in ShortString");
+        assertLe(bytes(MOLECULE_OCL_DID_REGISTRY_EIP712_VERSION).length, 31, "EIP-712 version must fit in ShortString");
+    }
+
     // ============================================================================
     // SHARED CONTROLS (deadline, replay, oclId validation)
     // ============================================================================
@@ -230,6 +269,48 @@ contract MoleculeOclDidRegistryTest is Test {
         vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.RequestAlreadyUsed.selector, req.requestId));
         registry.linkDid(req, _emptyProof(), _emptyAttestations());
         vm.stopPrank();
+    }
+
+    /// @notice A shared `requestId` is independently consumable across distinct binding tuples:
+    ///         different `oclId` (same provider/subject), and different `subject` within the same
+    ///         `oclId`. The replay nullifier is scoped to the full `(oclId, provider, subject)`
+    ///         tuple, matching the EIP-712 binding scope.
+    function test_LinkDid_SameRequestIdAcrossDifferentTuplesAllSucceed() public {
+        bytes32 sharedRequestId = bytes32(uint256(909));
+        bytes32 oclIdA = _validOclId(505);
+        bytes32 oclIdB = _validOclId(506);
+
+        IMoleculeOclDidRegistry.LinkDidRequest memory r1 =
+            _buildAccountRequest(oclIdA, "did:odf:ed25519:tuple-a", sharedRequestId, 1 days);
+        IMoleculeOclDidRegistry.LinkDidRequest memory r2 =
+            _buildAccountRequest(oclIdB, "did:odf:ed25519:tuple-b", sharedRequestId, 1 days);
+        IMoleculeOclDidRegistry.LinkDidRequest memory r3 = _buildRequest(
+            oclIdA,
+            "did:odf:ed25519:tuple-c",
+            DID_REGISTRY_PROVIDER_ODF,
+            DID_REGISTRY_SUBJECT_DATA_ROOM,
+            sharedRequestId,
+            1 days
+        );
+
+        vm.startPrank(relayer);
+        registry.linkDid(r1, _emptyProof(), _emptyAttestations());
+        registry.linkDid(r2, _emptyProof(), _emptyAttestations());
+        registry.linkDid(r3, _emptyProof(), _emptyAttestations());
+        vm.stopPrank();
+
+        assertTrue(
+            registry.usedRequestId(oclIdA, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, sharedRequestId),
+            "tuple-a not consumed"
+        );
+        assertTrue(
+            registry.usedRequestId(oclIdB, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, sharedRequestId),
+            "tuple-b not consumed"
+        );
+        assertTrue(
+            registry.usedRequestId(oclIdA, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, sharedRequestId),
+            "tuple-c not consumed"
+        );
     }
 
     function test_RevertWhen_EmptyDidString() public {
@@ -531,6 +612,28 @@ contract MoleculeOclDidRegistryTest is Test {
         registry.setRelayer(relayer, address(0));
     }
 
+    /// @notice Asserts admin cannot rotate "from" an address that does not hold `RELAYER_ROLE`.
+    ///         Without the role check `_revokeRole` is a silent no-op and the original relayer
+    ///         keeps the role while a new one is granted in parallel — the rotation event would
+    ///         falsely advertise success.
+    function test_RevertWhen_SetRelayer_OldRelayerDoesNotHoldRole() public {
+        address notARelayer = makeAddr("not-a-relayer");
+        address newRelayer = makeAddr("rotation-target");
+
+        // Sanity: the impostor address must not already hold the role.
+        assertFalse(
+            registry.hasRole(registry.RELAYER_ROLE(), notARelayer), "fixture: notARelayer should not hold the role"
+        );
+
+        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidRelayer.selector, notARelayer));
+        vm.prank(admin);
+        registry.setRelayer(notARelayer, newRelayer);
+
+        // Confirm no side effects: original relayer keeps the role, target was never granted.
+        assertTrue(registry.hasRole(registry.RELAYER_ROLE(), relayer), "original relayer must still hold the role");
+        assertFalse(registry.hasRole(registry.RELAYER_ROLE(), newRelayer), "target must not have been granted");
+    }
+
     function test_RevertWhen_SetDerivationConfigTwice() public {
         vm.expectRevert(MoleculeOclDidRegistry.DerivationConfigAlreadySet.selector);
         vm.prank(admin);
@@ -623,6 +726,31 @@ contract MoleculeOclDidRegistryTest is Test {
         vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.InvalidVerifier.selector, address(0)));
         vm.prank(admin);
         registry.setVerifier(DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(0)));
+    }
+
+    /// @notice Asserts `setVerifier` rejects a zero `provider` key. Both `provider` and
+    ///         `subject` participate in EIP-712 binding scope; zero values are nonsensical
+    ///         and would pollute the verifier registry under a key off-chain pipelines
+    ///         never sign against.
+    function test_RevertWhen_SetVerifier_ZeroProvider() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                MoleculeOclDidRegistry.InvalidProviderOrSubject.selector, bytes32(0), DID_REGISTRY_SUBJECT_ACCOUNT
+            )
+        );
+        vm.prank(admin);
+        registry.setVerifier(bytes32(0), DID_REGISTRY_SUBJECT_ACCOUNT, IDidVerifier(address(mockVerifier)));
+    }
+
+    /// @notice Asserts `setVerifier` rejects a zero `subject` key.
+    function test_RevertWhen_SetVerifier_ZeroSubject() public {
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                MoleculeOclDidRegistry.InvalidProviderOrSubject.selector, DID_REGISTRY_PROVIDER_ODF, bytes32(0)
+            )
+        );
+        vm.prank(admin);
+        registry.setVerifier(DID_REGISTRY_PROVIDER_ODF, bytes32(0), IDidVerifier(address(mockVerifier)));
     }
 
     function test_SetVerifier_CanReplaceExisting() public {
@@ -839,19 +967,19 @@ contract MoleculeOclDidRegistryTest is Test {
         );
     }
 
-    function test_RevertWhen_BatchContainsDuplicateRequestId() public {
+    /// @notice A `requestId` shared across distinct subjects within the same `oclId` is
+    ///         independently consumable, since the replay nullifier is scoped to the full
+    ///         `(oclId, provider, subject)` binding tuple.
+    function test_LinkDidBatch_SameRequestIdAcrossSubjectsSucceeds() public {
         bytes32 oclId = _validOclId(141);
         bytes32 sharedRequestId = bytes32(uint256(822));
+        string memory accountDid = "did:odf:ed25519:dup1";
+        string memory dataRoomDid = "did:odf:ed25519:dup2";
 
         IMoleculeOclDidRegistry.LinkDidRequest[] memory reqs = new IMoleculeOclDidRegistry.LinkDidRequest[](2);
-        reqs[0] = _buildAccountRequest(oclId, "did:odf:ed25519:dup1", sharedRequestId, 1 days);
+        reqs[0] = _buildAccountRequest(oclId, accountDid, sharedRequestId, 1 days);
         reqs[1] = _buildRequest(
-            oclId,
-            "did:odf:ed25519:dup2",
-            DID_REGISTRY_PROVIDER_ODF,
-            DID_REGISTRY_SUBJECT_DATA_ROOM,
-            sharedRequestId,
-            1 days
+            oclId, dataRoomDid, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, sharedRequestId, 1 days
         );
 
         bytes[] memory proofs = new bytes[](2);
@@ -863,9 +991,27 @@ contract MoleculeOclDidRegistryTest is Test {
         attestations[0] = _emptyAttestations();
         attestations[1] = _emptyAttestations();
 
-        vm.expectRevert(abi.encodeWithSelector(MoleculeOclDidRegistry.RequestAlreadyUsed.selector, sharedRequestId));
         vm.prank(relayer);
         registry.linkDidBatch(reqs, proofs, attestations);
+
+        assertEq(
+            registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            accountDid,
+            "account subject did not link"
+        );
+        assertEq(
+            registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM),
+            dataRoomDid,
+            "data room subject did not link"
+        );
+        assertTrue(
+            registry.usedRequestId(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, sharedRequestId),
+            "account requestId not consumed"
+        );
+        assertTrue(
+            registry.usedRequestId(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, sharedRequestId),
+            "data room requestId not consumed"
+        );
     }
 
     function test_RevertWhen_BatchLengthMismatch() public {
@@ -1007,7 +1153,10 @@ contract MoleculeOclDidRegistryTest is Test {
         vm.prank(relayer);
         registry.linkDid(req2, _emptyProof(), _emptyAttestations());
 
-        assertTrue(registry.usedRequestId(noopRequestId), "no-op should consume requestId");
+        assertTrue(
+            registry.usedRequestId(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, noopRequestId),
+            "no-op should consume requestId"
+        );
     }
 
     // ============================================================================
@@ -1204,8 +1353,9 @@ contract MoleculeOclDidRegistryTest is Test {
         registry.linkDid(req, _emptyProof(), _emptyAttestations());
     }
 
-    /// @notice Verifies that re-linking a previously active DID increments the version correctly.
-    /// @dev Links DID-A (v1) -> DID-B (v2) -> DID-A again (v2).
+    /// @notice Verifies that re-linking a previously active DID advances the lineage counter.
+    /// @dev Links DID-A (v1) -> DID-B (v2) -> DID-A again (v3). The version assigned on
+    ///      reactivation must not collide with any prior record in the same tuple.
     function test_LinkDid_ReactivatePreviousDid_IncrementsVersion() public {
         bytes32 oclId = _validOclId(303);
         string memory didA = "did:odf:ed25519:rotation-a";
@@ -1233,25 +1383,61 @@ contract MoleculeOclDidRegistryTest is Test {
             registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didBHash);
         assertEq(version2, 2, "DID-B should be version 2");
 
-        // Re-link DID-A (v3) — creates a new record for DID-A with version 3
+        // Re-link DID-A (v3) — lineage counter advances; A's record version is overwritten.
         IMoleculeOclDidRegistry.LinkDidRequest memory req3 =
             _buildAccountRequest(oclId, didA, keccak256("rotation-req-3"), 1 days);
         vm.prank(relayer);
         registry.linkDid(req3, _emptyProof(), _emptyAttestations());
 
-        // DID-A is re-activated: its per-hash version was 1, now incremented to 2.
-        // Note: version is tracked per DID hash, not globally. DID-B got global v2, but DID-A's own version advances from 1 to 2.
         (,, uint64 version3,,,,) =
             registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didAHash);
-        assertEq(version3, 2, "Re-linked DID-A should be version 2 (per-hash version incremented from 1)");
+        assertEq(version3, 3, "Re-linked DID-A should be version 3 (lineage counter advanced)");
 
-        // DID-B should be deactivated.
-        (, bool bActive,,,,,) =
+        // DID-B should be deactivated and its prior version must remain untouched.
+        (, bool bActive, uint64 bVersion,,,,) =
             registry.didRecord(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, didBHash);
         assertFalse(bActive, "DID-B should be deactivated after DID-A re-link");
+        assertEq(bVersion, 2, "DID-B version must not collide with re-linked DID-A");
 
         // getActiveDid should return DID-A.
         string memory activeDid = registry.getActiveDid(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT);
         assertEq(keccak256(bytes(activeDid)), keccak256(bytes(didA)), "Active DID should be DID-A");
+    }
+
+    /// @notice Asserts that across a long rotation sequence every record carries a unique version
+    ///         and the lineage counter is strictly monotonic.
+    function test_LinkDid_VersionsAreUniqueAcrossRotations() public {
+        bytes32 oclId = _validOclId(404);
+        string[5] memory dids = [
+            "did:odf:ed25519:lineage-a",
+            "did:odf:ed25519:lineage-b",
+            "did:odf:ed25519:lineage-a", // re-link
+            "did:odf:ed25519:lineage-c",
+            "did:odf:ed25519:lineage-b" // re-link
+        ];
+
+        uint64[5] memory observed;
+        for (uint256 i = 0; i < dids.length; i++) {
+            IMoleculeOclDidRegistry.LinkDidRequest memory req =
+                _buildAccountRequest(oclId, dids[i], keccak256(abi.encode("lineage-req", i)), 1 days);
+            vm.prank(relayer);
+            registry.linkDid(req, _emptyProof(), _emptyAttestations());
+            (,, uint64 v,,,,) = registry.didRecord(
+                oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, keccak256(bytes(dids[i]))
+            );
+            observed[i] = v;
+        }
+
+        assertEq(observed[0], 1, "step 1");
+        assertEq(observed[1], 2, "step 2");
+        assertEq(observed[2], 3, "step 3 (A re-linked)");
+        assertEq(observed[3], 4, "step 4");
+        assertEq(observed[4], 5, "step 5 (B re-linked)");
+
+        assertEq(
+            registry.didVersionCounter(oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT),
+            5,
+            "lineage counter should reflect total transitions"
+        );
     }
 }

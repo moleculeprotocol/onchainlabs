@@ -240,8 +240,18 @@ contract MoleculeOclDidRegistryFlowTest is Test {
             dataRoomDid,
             "data room DID mismatch"
         );
-        assertTrue(didRegistry.usedRequestId(keccak256("flow-req-account")), "account requestId not consumed");
-        assertTrue(didRegistry.usedRequestId(keccak256("flow-req-dataroom")), "dataroom requestId not consumed");
+        assertTrue(
+            didRegistry.usedRequestId(
+                oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_ACCOUNT, keccak256("flow-req-account")
+            ),
+            "account requestId not consumed"
+        );
+        assertTrue(
+            didRegistry.usedRequestId(
+                oclId, DID_REGISTRY_PROVIDER_ODF, DID_REGISTRY_SUBJECT_DATA_ROOM, keccak256("flow-req-dataroom")
+            ),
+            "dataroom requestId not consumed"
+        );
     }
 
     function test_RevertWhen_FlowUsesWrongDomainVerifier() public {

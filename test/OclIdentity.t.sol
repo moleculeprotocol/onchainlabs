@@ -11,6 +11,7 @@ import {LabNFT} from "src/NFT/LabNFT.sol";
 import {ILabNFT} from "src/interfaces/ILabNFT.sol";
 import {ERC1967Proxy} from "@openzeppelin-contracts-5.6.0/proxy/ERC1967/ERC1967Proxy.sol";
 import {IOclDerivationConfig} from "src/interfaces/IOclDerivationConfig.sol";
+import {OclDerivationConfig} from "src/core/OclDerivationConfig.sol";
 
 /// @notice Thin wrapper exposing internal OclIdLib functions for revert testing.
 contract OclIdLibHarness {
@@ -297,30 +298,15 @@ contract OclIdentityTest is OnChainLabTestSetup {
         onChainLabFactory.createAccount(0);
     }
 
-    /// @notice Rotating authorized factory must not alter deterministic account/oclId derivation.
-    function test_FactoryRotation_UpdatesCanonicalCreatorWithoutIdentityDrift() public {
-        vm.prank(user1);
-        uint256 tokenId = labNft.mint(user1);
-
-        address accountBefore = labNft.accountOf(tokenId);
-        bytes32 oclIdBefore = labNft.oclIdOf(tokenId);
-
-        // Rotate the currently authorized factory away from the deployed factory.
+    /// @notice Factory binding is permanent: a second `setFactory` call reverts. Rotating
+    ///         the factory after binding would silently break the previously authorized
+    ///         factory's `notifyIdentityCreated` call path on `LabNFT`, so the contract
+    ///         enforces a one-shot bind matching the project's set-once configuration
+    ///         pattern.
+    function test_RevertWhen_FactoryRotationAttempted() public {
+        vm.expectRevert(OclDerivationConfig.FactoryAlreadySet.selector);
         vm.prank(deployer);
         oclDerivationConfig.setFactory(deployer);
-
-        // Deterministic identity views must remain unchanged.
-        assertEq(labNft.accountOf(tokenId), accountBefore, "account drift after factory rotation");
-        assertEq(labNft.oclIdOf(tokenId), oclIdBefore, "oclId drift after factory rotation");
-
-        // Old factory can no longer notify identity creation.
-        vm.expectRevert(ILabNFT.InvalidFactory.selector);
-        vm.prank(address(onChainLabFactory));
-        labNft.notifyIdentityCreated(tokenId);
-
-        // Newly authorized factory actor can notify once.
-        vm.prank(deployer);
-        labNft.notifyIdentityCreated(tokenId);
     }
 
     /// @notice Factory must fail fast if LabNFT derivation config is not wired.

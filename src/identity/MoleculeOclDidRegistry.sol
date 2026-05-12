@@ -6,6 +6,7 @@ import {Pausable} from "@openzeppelin-contracts-5.6.0/utils/Pausable.sol";
 import {EIP712} from "@openzeppelin-contracts-5.6.0/utils/cryptography/EIP712.sol";
 import {UUPSUpgradeable} from "@openzeppelin-contracts-5.6.0/proxy/utils/UUPSUpgradeable.sol";
 import {Initializable} from "@openzeppelin-contracts-5.6.0/proxy/utils/Initializable.sol";
+import {IERC5267} from "@openzeppelin-contracts-5.6.0/interfaces/IERC5267.sol";
 
 import {IMoleculeOclDidRegistry} from "src/interfaces/IMoleculeOclDidRegistry.sol";
 import {IDidVerifier} from "src/interfaces/IDidVerifier.sol";
@@ -55,8 +56,13 @@ contract MoleculeOclDidRegistry is
     /// @notice Role allowed to authorize UUPS implementation upgrades.
     bytes32 public constant UPGRADER_ROLE = keccak256("UPGRADER_ROLE");
 
-    /// @notice Tracks consumed request IDs to prevent replay across all OCL IDs.
-    mapping(bytes32 requestId => bool used) public usedRequestId;
+    /// @notice Tracks consumed request IDs scoped to the `(oclId, provider, subject)` tuple
+    ///         that signs and binds them. A single `requestId` value can be independently
+    ///         consumed within distinct tuples; replay within the same tuple is rejected.
+    mapping(
+        bytes32 oclId
+            => mapping(bytes32 provider => mapping(bytes32 subject => mapping(bytes32 requestId => bool used)))
+    ) public usedRequestId;
     /// @notice Active DID hash for each `(oclId, provider, subject)` tuple.
     mapping(bytes32 oclId => mapping(bytes32 provider => mapping(bytes32 subject => bytes32 didHash))) public
         activeDidHash;
@@ -69,21 +75,39 @@ contract MoleculeOclDidRegistry is
     mapping(bytes32 provider => mapping(bytes32 subject => IDidVerifier)) public verifier;
     /// @notice Trusted canonical derivation source for `(tokenId => canonical account)` resolution.
     IOclDerivationConfig public derivationConfig;
+    /// @notice Monotonic version counter for each `(oclId, provider, subject)` DID lineage.
+    /// @dev Incremented on every successful DID transition. Guarantees that no two
+    ///      `DidLinkRecord`s within the same tuple ever share a `version`, and that
+    ///      versions are strictly increasing across the lineage.
+    mapping(bytes32 oclId => mapping(bytes32 provider => mapping(bytes32 subject => uint64 version))) public
+        didVersionCounter;
+
+    /// @dev Reserved storage to allow future state additions without disturbing slot
+    ///      derivations of inherited bases on impl swaps. Subtract from this gap when
+    ///      introducing new state; do not reorder existing variables.
+    uint256[50] private __gap;
 
     /// @notice Reverts when a signed link request is submitted after its deadline.
     error RequestExpired(uint256 deadline, uint256 nowTs);
-    /// @notice Reverts when a request ID has already been consumed.
+    /// @notice Reverts when a request ID has already been consumed within its
+    ///         `(oclId, provider, subject)` binding tuple.
     error RequestAlreadyUsed(bytes32 requestId);
     /// @notice Reverts when the supplied oclId fails structural validation.
     error InvalidOclId(bytes32 oclId);
     /// @notice Reverts when initializer admin is zero address.
     error InvalidAdmin(address admin);
-    /// @notice Reverts when initializer relayer is zero address.
+    /// @notice Reverts when a relayer parameter is zero or, in `setRelayer`, when the
+    ///         supplied `oldRelayer` does not currently hold `RELAYER_ROLE`.
     error InvalidRelayer(address relayer);
     /// @notice Reverts when no verifier is configured for the requested provider/subject.
     error NoVerifierConfigured(bytes32 provider, bytes32 subject);
     /// @notice Reverts when attempting to set a zero-address verifier.
     error InvalidVerifier(address verifier);
+    /// @notice Reverts when `setVerifier` is called with a zero `provider` or `subject`
+    ///         key. Both fields participate in EIP-712 binding scope; a zero key would
+    ///         pollute the verifier registry under a slot that off-chain pipelines never
+    ///         sign against.
+    error InvalidProviderOrSubject(bytes32 provider, bytes32 subject);
     /// @notice Reverts when batch array lengths do not match.
     error BatchLengthMismatch(uint256 reqs, uint256 proofs, uint256 attestations);
     /// @notice Reverts when an empty batch is submitted.
@@ -100,6 +124,13 @@ contract MoleculeOclDidRegistry is
     error OclIdTokenAccountBindingMismatch(
         bytes32 oclId, uint256 tokenId, address packedAccount, address canonicalAccount
     );
+    /// @notice Reverts on upgrade when the new implementation's EIP-712 domain `name`
+    ///         does not match the current implementation's. Off-chain signers depend on
+    ///         the domain remaining stable across upgrades.
+    error EIP712NameChanged();
+    /// @notice Reverts on upgrade when the new implementation's EIP-712 domain `version`
+    ///         does not match the current implementation's.
+    error EIP712VersionChanged();
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     /// @dev The EIP-712 domain separator is safe behind a UUPS proxy because OpenZeppelin 5.x's
@@ -125,12 +156,13 @@ contract MoleculeOclDidRegistry is
     }
 
     /// @notice Rotates relayer authorization from one address to another.
-    /// @param oldRelayer Address to revoke from `RELAYER_ROLE`.
+    /// @param oldRelayer Address that currently holds `RELAYER_ROLE`. Reverts with
+    ///        `InvalidRelayer(oldRelayer)` if it does not.
     /// @param newRelayer Address to grant `RELAYER_ROLE`.
     /// @dev Restricted to `DEFAULT_ADMIN_ROLE`.
     function setRelayer(address oldRelayer, address newRelayer) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (newRelayer == address(0)) revert InvalidRelayer(newRelayer);
-        _revokeRole(RELAYER_ROLE, oldRelayer);
+        if (!_revokeRole(RELAYER_ROLE, oldRelayer)) revert InvalidRelayer(oldRelayer);
         _grantRole(RELAYER_ROLE, newRelayer);
         emit RelayerUpdated(oldRelayer, newRelayer);
     }
@@ -155,6 +187,9 @@ contract MoleculeOclDidRegistry is
         external
         onlyRole(DEFAULT_ADMIN_ROLE)
     {
+        if (provider == bytes32(0) || subject == bytes32(0)) {
+            revert InvalidProviderOrSubject(provider, subject);
+        }
         if (address(_verifier) == address(0)) revert InvalidVerifier(address(0));
         verifier[provider][subject] = _verifier;
         emit VerifierSet(provider, subject, address(_verifier));
@@ -223,7 +258,9 @@ contract MoleculeOclDidRegistry is
         _validateOclIdSemanticBinding(req.oclId);
         if (bytes(req.did).length == 0) revert EmptyDid();
         if (req.deadline < block.timestamp) revert RequestExpired(req.deadline, block.timestamp);
-        if (usedRequestId[req.requestId]) revert RequestAlreadyUsed(req.requestId);
+        if (usedRequestId[req.oclId][req.provider][req.subject][req.requestId]) {
+            revert RequestAlreadyUsed(req.requestId);
+        }
 
         // --- Compute domain-bound request hash ---
         bytes32 requestHash = _hashTypedDataV4(_hashRequest(req));
@@ -234,8 +271,7 @@ contract MoleculeOclDidRegistry is
 
         // --- Mark replay nonce consumed ---
         bytes32 proofHash = keccak256(proof);
-        usedRequestId[req.requestId] = true;
-
+        usedRequestId[req.oclId][req.provider][req.subject][req.requestId] = true;
 
         // --- Verification MUST pass before state mutation ---
         VerificationTier tier = v.verify(requestHash, proof, attestations);
@@ -256,11 +292,14 @@ contract MoleculeOclDidRegistry is
     }
 
     /// @notice Activates a DID for a subject and preserves prior DID history.
-    /// @return mutated True if the record was changed, false if the DID was already active (no-op).
     /// @dev
-    ///  - Deactivates prior active DID if it differs from the new DID.
-    ///  - Maintains monotonic version progression for DID transitions.
-    ///  - Re-linking an already-active DID returns false (no state change, no revert).
+    ///  - Deactivates the prior active DID when rotating to a different DID hash.
+    ///  - Each transition advances a per-`(oclId, provider, subject)` lineage counter, so every
+    ///    record produced by this function carries a `version` that is unique and strictly
+    ///    increasing within its tuple. Re-linking a previously used DID hash overwrites that
+    ///    record's `version` with the latest activation index; earlier activations remain
+    ///    observable through `DidLinked` and `DidDeactivated` event history.
+    ///  - Re-linking an already-active DID is a no-op: no state change, no revert, no event.
     function _upsertDid(
         bytes32 oclId,
         bytes32 provider,
@@ -272,32 +311,28 @@ contract MoleculeOclDidRegistry is
         bytes32 requestHash,
         bytes calldata proof,
         LinkDidAttestation[] calldata attestations
-    ) internal returns (bool mutated) {
+    ) internal {
         bytes32 newDidHash = keccak256(bytes(did));
         bytes32 previousDidHash = activeDidHash[oclId][provider][subject];
 
         // No-op for same active DID: skip redundant writes/events.
         if (previousDidHash == newDidHash) {
-            return false;
+            return;
         }
 
         // Deactivate the previous active DID when rotating to a new one.
         if (previousDidHash != bytes32(0)) {
             DidLinkRecord storage previous = didRecord[oclId][provider][subject][previousDidHash];
+            uint64 prevVersion = previous.version;
             previous.active = false;
-            emit DidDeactivated(oclId, provider, subject, previousDidHash, previous.version, requestId);
+            emit DidDeactivated(oclId, provider, subject, previousDidHash, prevVersion, requestId);
         }
 
         DidLinkRecord storage next = didRecord[oclId][provider][subject][newDidHash];
-        if (next.version == 0) {
-            // First time this DID hash appears: derive version from prior active record.
-            uint64 previousVersion =
-                previousDidHash == bytes32(0) ? 0 : didRecord[oclId][provider][subject][previousDidHash].version;
-            next.version = previousVersion + 1;
-        } else {
-            // DID hash existed historically and is being re-activated: advance version.
-            next.version += 1;
-        }
+        // Lineage counter advances once per successful transition, ensuring versions are
+        // unique and strictly monotonic across the (oclId, provider, subject) tuple.
+        uint64 nextVersion = ++didVersionCounter[oclId][provider][subject];
+        next.version = nextVersion;
         next.did = did;
         next.active = true;
         next.updatedAt = uint64(block.timestamp);
@@ -306,8 +341,7 @@ contract MoleculeOclDidRegistry is
         next.proofBlockNumber = block.number;
 
         activeDidHash[oclId][provider][subject] = newDidHash;
-        emit DidLinked(oclId, provider, subject, did, newDidHash, next.version, tier, requestHash, proof, attestations);
-        return true;
+        emit DidLinked(oclId, provider, subject, did, newDidHash, nextVersion, tier, requestHash, proof, attestations);
     }
 
     /// @notice Builds the EIP-712 struct hash for a link request.
@@ -345,6 +379,12 @@ contract MoleculeOclDidRegistry is
     }
 
     /// @notice UUPS authorization hook for implementation upgrades.
-    /// @dev Restricted to `UPGRADER_ROLE`.
-    function _authorizeUpgrade(address) internal override onlyRole(UPGRADER_ROLE) {}
+    /// @dev Restricted to `UPGRADER_ROLE`. Verifies that the new implementation preserves
+    ///      the EIP-712 domain `name` and `version` so off-chain signers and any in-flight
+    ///      signed requests are not silently invalidated by a domain swap on upgrade.
+    function _authorizeUpgrade(address newImplementation) internal override onlyRole(UPGRADER_ROLE) {
+        (, string memory newName, string memory newVersion,,,,) = IERC5267(newImplementation).eip712Domain();
+        if (keccak256(bytes(newName)) != keccak256(bytes(_EIP712Name()))) revert EIP712NameChanged();
+        if (keccak256(bytes(newVersion)) != keccak256(bytes(_EIP712Version()))) revert EIP712VersionChanged();
+    }
 }

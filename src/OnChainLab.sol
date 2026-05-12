@@ -107,6 +107,11 @@ contract OnChainLab is
     /// @dev The state is public, making it easy for external contracts to query and verify the account's state
     uint256 public state;
 
+    /// @dev Reserved storage to allow future state additions without disturbing slot
+    ///      derivations across beacon-driven implementation swaps. Subtract from this
+    ///      gap when introducing new state; do not reorder existing variables.
+    uint256[50] private __gap;
+
     // ============================================================================
     // MODIFIERS
     // ============================================================================
