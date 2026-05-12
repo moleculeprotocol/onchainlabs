@@ -15,6 +15,7 @@ import {SignatureChecker} from "@openzeppelin-contracts-5.6.0/utils/cryptography
 import {EIP712} from "@openzeppelin-contracts-5.6.0/utils/cryptography/EIP712.sol";
 import {ERC7739} from "@openzeppelin-contracts-5.6.0/utils/cryptography/signers/draft-ERC7739.sol";
 import {AbstractSigner} from "@openzeppelin-contracts-5.6.0/utils/cryptography/signers/AbstractSigner.sol";
+import {MessageHashUtils} from "@openzeppelin-contracts-5.6.0/utils/cryptography/MessageHashUtils.sol";
 import {IAccount as ERC4337Account} from "src/interfaces/IERC4337Account.sol";
 import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
@@ -649,6 +650,16 @@ contract OnChainLab is
         return abi.decode(footer, (uint256, address, uint256));
     }
 
+    /// @notice EIP-712 domain separator for this account.
+    /// @dev Equivalent to `_domainSeparatorV4()`. Encodes (name, version, chainId, verifyingContract)
+    ///      so off-chain signers can produce the same digest the ECDSA-fallback branch of
+    ///      `isValidSignature` verifies, and ERC-1271 consumers can read the canonical value
+    ///      directly without reconstructing it from `eip712Domain()`.
+    /// @return The EIP-712 domain separator scoped to this account on this chain.
+    function DOMAIN_SEPARATOR() external view returns (bytes32) {
+        return _domainSeparatorV4();
+    }
+
     /// @notice ERC-1271 signature validation function with ERC-7739 support and ECDSA fallback
     /// @dev This function implements the ERC-1271 standard for signature validation in smart contracts
     ///      It allows contracts to verify signatures on behalf of the account, enabling meta-transactions
@@ -659,15 +670,20 @@ contract OnChainLab is
     ///         - ERC1271_INVALID (0xffffffff) if invalid
     ///         - 0x77390001 if ERC-7739 format detected (for cross-chain replay protection)
     /// @dev This function implements a two-tier validation strategy:
-    ///      1. First tries ERC-7739 validation (nested EIP-712 with enhanced cross-chain protection)
-    ///         ERC-7739 provides better security for cross-chain scenarios by including chain-specific data
-    ///      2. Falls back to simple ECDSA validation if ERC-7739 returns invalid (0xffffffff)
-    ///         This ensures backward compatibility with contracts that use simple signatures
-    /// @dev ERC-7739 magic value 0x77390001 indicates the signature format was detected but validation failed
-    ///      This allows callers to distinguish between "invalid signature" and "wrong format"
-    /// @dev The function is public and view-only, making it safe for external contracts to call
+    ///      1. First tries ERC-7739 validation (nested EIP-712 with enhanced cross-chain protection).
+    ///         ERC-7739 wraps the input in a nested EIP-712 structure that embeds this contract's
+    ///         EIP-712 domain (chainId, verifyingContract, name, version), scoping the signature to this verifying
+    ///         contract on this chain and defending against cross-account and cross-chain replay.
+    ///      2. Falls back to ECDSA recovery over the digest produced by wrapping the input hash with
+    ///         this account's EIP-712 domain separator (canonical `\x19\x01 ‖ domain ‖ hash` form).
+    ///         Both branches therefore bind the verified material to (chainId, verifyingContract,
+    ///         name, version), keeping per-account isolation under a single signer key that controls
+    ///         multiple sibling accounts.
+    /// @dev ERC-7739 magic value 0x77390001 indicates the signature format was detected but validation failed.
+    ///      This allows callers to distinguish between "invalid signature" and "wrong format".
+    /// @dev The function is public and view-only, making it safe for external contracts to call.
     /// @dev This override is necessary because ERC7739 also implements isValidSignature, and we need
-    ///      to provide the fallback logic while maintaining ERC-7739's enhanced security features
+    ///      to provide the fallback logic while maintaining ERC-7739's enhanced security features.
     function isValidSignature(bytes32 hash, bytes calldata signature)
         public
         view
@@ -679,10 +695,15 @@ contract OnChainLab is
         bytes4 erc7739Result = ERC7739.isValidSignature(hash, signature);
 
         // If ERC-7739 rejects the signature with the canonical EIP-1271 invalid
-        // sentinel, fall back to plain ECDSA so the account remains compatible
-        // with callers that sign over a raw hash rather than the 7739 nested form.
+        // sentinel, fall back to ECDSA recovery over a digest bound to this
+        // account's EIP-712 domain (chainId + verifyingContract + name + version)
+        // using the same domain separator ERC-7739 uses. This scopes the signature
+        // to this verifying contract on this chain, so a single signer key
+        // controlling multiple sibling accounts cannot have one signature validate
+        // across them.
         if (erc7739Result == ERC1271_INVALID) {
-            bool isValid = SignatureChecker.isValidSignatureNow(owner(), hash, signature);
+            bytes32 accountBoundDigest = MessageHashUtils.toTypedDataHash(_domainSeparatorV4(), hash);
+            bool isValid = SignatureChecker.isValidSignatureNow(owner(), accountBoundDigest, signature);
             // Reuse erc7739Result (== ERC1271_INVALID) on the failure branch so
             // both validation paths surface the same canonical invalid sentinel.
             return isValid ? IERC1271.isValidSignature.selector : erc7739Result;
