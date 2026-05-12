@@ -188,7 +188,7 @@ contract OnChainLabFactory is IOnChainLabFactory {
         IOclDerivationConfig config = _getDerivationConfig();
         uint256 len = tokenIds.length;
         accounts = new address[](len);
-        for (uint256 i = 0; i < len; i++) {
+        for (uint256 i; i < len; ++i) {
             accounts[i] = config.accountOf(tokenIds[i]);
         }
     }
@@ -199,7 +199,7 @@ contract OnChainLabFactory is IOnChainLabFactory {
     function oclIdsOfTokens(uint256[] calldata tokenIds) external view returns (bytes32[] memory ids) {
         uint256 len = tokenIds.length;
         ids = new bytes32[](len);
-        for (uint256 i = 0; i < len; i++) {
+        for (uint256 i; i < len; ++i) {
             ids[i] = OclIdLib.deriveEvmOclId(accountOfToken(tokenIds[i]), tokenIds[i]);
         }
     }
