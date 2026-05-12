@@ -27,7 +27,6 @@ import {CALLTYPE_SINGLE, CALLTYPE_DELEGATECALL} from "src/types/Constants.sol";
 import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
 import {ExecutorManager} from "src/core/ExecutorManager.sol";
 import {SelectorManager} from "src/core/SelectorManager.sol";
-import {ValidationManager} from "src/core/ValidationManager.sol";
 import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
@@ -685,13 +684,10 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
         // Attempt to initialize the implementation directly from the factory - should revert
         // We must impersonate the factory because initialize() is factory-gated.
-        address[] memory attestors = new address[](1);
-        attestors[0] = moleculeRegistryAttestor;
-        uint8 threshold = 1;
         bytes memory validatorData = abi.encodePacked(address(onChainLabImplementation));
         vm.expectRevert(IOnChainLab.AlreadyInitialized.selector);
         vm.prank(address(onChainLabFactory));
-        onChainLabImplementation.initialize(address(erc7484registry), attestors, threshold, validatorData);
+        onChainLabImplementation.initialize(address(erc7484registry), validatorData);
 
         // Verify the sentinel value is still set (not changed)
         ValidationId implRootValidatorAfter = onChainLabImplementation.rootValidator();
@@ -711,14 +707,11 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
         address account = _createAndInitializeAccount(bytes32(0), 0, true);
 
-        address[] memory attesters = new address[](1);
-        attesters[0] = moleculeRegistryAttestor;
-        uint8 threshold = 1;
         bytes memory validatorData = abi.encodePacked(address(account));
 
         vm.expectRevert(IOnChainLab.AlreadyInitialized.selector);
         vm.prank(address(onChainLabFactory));
-        OnChainLab(payable(account)).initialize(address(erc7484registry), attesters, threshold, validatorData);
+        OnChainLab(payable(account)).initialize(address(erc7484registry), validatorData);
     }
 
     // ============================================================================
@@ -1543,212 +1536,6 @@ abstract contract OnChainLabTestBase is OnChainLabTestSetup {
 
         // Attempt to install after expiry.
         _installFallbackExpectFail(accountProxy, CALLTYPE_SINGLE); // Expect the UserOperation to fail.
-    }
-
-    // ============================================================================
-    // NONCE INVALIDATION TESTS
-    // ============================================================================
-
-    function test_InvalidateNonce_UpdatesCurrentAndValidFrom_WhenCalledByOwner() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        assertEq(account.currentNonce(), uint32(1), "Initial current nonce should be 1");
-        assertEq(account.validNonceFrom(), uint32(0), "Initial valid nonce floor should be 0");
-
-        vm.prank(user1);
-        account.invalidateNonce(5);
-
-        assertEq(account.currentNonce(), uint32(5), "Current nonce should be updated");
-        assertEq(account.validNonceFrom(), uint32(5), "Valid nonce floor should be updated");
-    }
-
-    function test_InvalidateNonce_UpdatesCurrentAndValidFrom_WhenCalledByEntryPoint() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.prank(address(entryPoint));
-        account.invalidateNonce(6);
-
-        assertEq(account.currentNonce(), uint32(6), "Current nonce should be updated");
-        assertEq(account.validNonceFrom(), uint32(6), "Valid nonce floor should be updated");
-    }
-
-    function test_RevertWhen_InvalidateNonceCalledByUnauthorizedCaller() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-        address user2 = makeAddr("user2");
-
-        vm.expectRevert(IOnChainLab.InvalidCaller.selector);
-        vm.prank(user2);
-        account.invalidateNonce(5);
-    }
-
-    function test_RevertWhen_InvalidateNonceNotIncreasing() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.prank(user1);
-        account.invalidateNonce(5);
-
-        vm.expectRevert(ValidationManager.InvalidNonce.selector);
-        vm.prank(user1);
-        account.invalidateNonce(5);
-
-        vm.expectRevert(ValidationManager.InvalidNonce.selector);
-        vm.prank(user1);
-        account.invalidateNonce(4);
-    }
-
-    function test_InvalidateNonce_AllowsSequentialFloorIncrements() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.prank(user1);
-        account.invalidateNonce(10);
-        assertEq(account.currentNonce(), uint32(10), "Current nonce should move to higher nonce");
-        assertEq(account.validNonceFrom(), uint32(10), "Valid nonce floor should move to higher nonce");
-
-        vm.prank(user1);
-        account.invalidateNonce(11);
-        assertEq(account.currentNonce(), uint32(11), "Current nonce should stay in sync on higher floor");
-        assertEq(account.validNonceFrom(), uint32(11), "Valid nonce floor should advance");
-    }
-
-    function test_InvalidateNonce_BoundaryValues() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.expectRevert(ValidationManager.InvalidNonce.selector);
-        vm.prank(user1);
-        account.invalidateNonce(0);
-
-        vm.prank(user1);
-        account.invalidateNonce(1);
-        assertEq(account.currentNonce(), uint32(1), "Current nonce should remain unchanged at floor");
-        assertEq(account.validNonceFrom(), uint32(1), "Valid nonce floor should update to current nonce");
-
-        vm.expectRevert(ValidationManager.NonceInvalidationError.selector);
-        vm.prank(user1);
-        account.invalidateNonce(type(uint32).max);
-    }
-
-    function test_InvalidateNonce_AllowsMaxIncrementSizeJump() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.prank(user1);
-        account.invalidateNonce(11);
-
-        assertEq(account.currentNonce(), uint32(11), "Jump of max increment size should be allowed");
-        assertEq(account.validNonceFrom(), uint32(11), "Valid nonce floor should match allowed jump");
-    }
-
-    function test_RevertWhen_InvalidateNonceExceedsMaxIncrementSize() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.expectRevert(ValidationManager.NonceInvalidationError.selector);
-        vm.prank(user1);
-        account.invalidateNonce(12);
-    }
-
-    function test_RevertWhen_InvalidateNonceEqualsCurrentNonce() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-        uint32 current = account.currentNonce();
-
-        vm.prank(user1);
-        account.invalidateNonce(current);
-
-        vm.expectRevert(ValidationManager.InvalidNonce.selector);
-        vm.prank(user1);
-        account.invalidateNonce(current);
-    }
-
-    function test_RevertWhen_InvalidateNonceLessThanCurrentNonce() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.prank(user1);
-        account.invalidateNonce(9);
-
-        vm.expectRevert(ValidationManager.InvalidNonce.selector);
-        vm.prank(user1);
-        account.invalidateNonce(8);
-    }
-
-    function test_InvalidateNonce_MultiStepProgression() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.prank(user1);
-        account.invalidateNonce(5);
-        assertEq(account.currentNonce(), uint32(5));
-        assertEq(account.validNonceFrom(), uint32(5));
-
-        vm.prank(user1);
-        account.invalidateNonce(9);
-        assertEq(account.currentNonce(), uint32(9));
-        assertEq(account.validNonceFrom(), uint32(9));
-
-        vm.prank(user1);
-        account.invalidateNonce(15);
-        assertEq(account.currentNonce(), uint32(15));
-        assertEq(account.validNonceFrom(), uint32(15));
-    }
-
-    /// @notice Invalidation behavior impact currently validated via strict state transition checks.
-    /// @dev Validator install nonce paths are internal-only today and cannot be directly exercised from tests.
-    function test_InvalidateNonce_AffectsValidationInstallNoncePath() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.prank(user1);
-        account.invalidateNonce(11);
-        assertEq(account.currentNonce(), uint32(11), "Nonce should advance to invalidated value");
-        assertEq(account.validNonceFrom(), uint32(11), "Valid nonce floor should match current nonce");
-
-        vm.expectRevert(ValidationManager.InvalidNonce.selector);
-        vm.prank(user1);
-        account.invalidateNonce(11);
-
-        vm.prank(user1);
-        account.invalidateNonce(12);
-        assertEq(account.currentNonce(), uint32(12), "Aligned higher nonce should remain valid");
-    }
-
-    function testFuzz_InvalidateNonce_MonotonicIncrease(uint32 seedA, uint32 seedB) public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        uint32 current = account.currentNonce();
-        uint32 nonceA = uint32(bound(uint256(seedA), uint256(current + 1), uint256(current + 10)));
-        uint32 nonceB = uint32(bound(uint256(seedB), uint256(nonceA + 1), uint256(nonceA + 10)));
-
-        vm.prank(user1);
-        account.invalidateNonce(nonceA);
-        assertEq(account.currentNonce(), nonceA);
-        assertEq(account.validNonceFrom(), nonceA);
-
-        vm.prank(user1);
-        account.invalidateNonce(nonceB);
-        assertEq(account.currentNonce(), nonceB);
-        assertEq(account.validNonceFrom(), nonceB);
-    }
-
-    function testFuzz_InvalidateNonce_RevertWhen_NonIncreasing(uint32 nextNonce, uint32 firstNonce) public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        uint32 boundedFirst = uint32(bound(uint256(firstNonce), 1, uint256(account.currentNonce() + 1)));
-        vm.prank(user1);
-        account.invalidateNonce(boundedFirst);
-
-        uint32 boundedNonce = uint32(bound(uint256(nextNonce), 0, uint256(account.validNonceFrom())));
-        vm.expectRevert(ValidationManager.InvalidNonce.selector);
-        vm.prank(user1);
-        account.invalidateNonce(boundedNonce);
     }
 
     // ============================================================================

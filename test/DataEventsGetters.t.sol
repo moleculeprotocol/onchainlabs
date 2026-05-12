@@ -16,6 +16,7 @@ import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {MODULE_TYPE_EXECUTOR, MODULE_TYPE_FALLBACK} from "src/types/Constants.sol";
 import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
+import {SafeTransferLib} from "solady-0.1.26/src/utils/SafeTransferLib.sol";
 import {CallType, CallerPolicy} from "src/types/Types.sol";
 import {CALLTYPE_SINGLE} from "src/types/Constants.sol";
 import {SelectorManager} from "src/core/SelectorManager.sol";
@@ -23,7 +24,7 @@ import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {MockFallback} from "test/mock/MockFallback.sol";
 
-/// @notice Minimal contract that rejects ETH transfers (for testing WithdrawFailed).
+/// @notice Minimal contract that rejects ETH transfers (for testing the failure path of withdraw).
 contract RejectETH {
     receive() external payable {
         revert("no ETH");
@@ -46,43 +47,13 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     event WithdrawExecuted(address indexed to, uint256 amount);
     event EntryPointDepositExecuted(uint256 amount);
     event EntryPointWithdrawExecuted(address indexed to, uint256 amount);
-    event NonceInvalidated(uint32 newNonce);
     event FallbackSelectorInstalled(
         bytes4 indexed selector, address indexed module, CallType callType, CallerPolicy callerPolicy
     );
     event FallbackSelectorUninstalled(bytes4 indexed selector, address indexed module);
-    event RootValidatorUnregistered(address indexed onchainlab);
 
     function setUp() public override {
         super.setUp();
-    }
-
-    // ========================================================================
-    // NonceInvalidated event
-    // ========================================================================
-
-    function test_InvalidateNonce_EmitsNonceInvalidated() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.expectEmit(true, true, true, true);
-        emit NonceInvalidated(5);
-
-        vm.prank(user1);
-        account.invalidateNonce(5);
-    }
-
-    function test_InvalidateNonce_EmitsWhenOnlyValidNonceFromChanges() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        // currentNonce starts at 2 (after install). Set validNonceFrom to 2 (which is <= currentNonce).
-        // This should still emit.
-        vm.expectEmit(true, true, true, true);
-        emit NonceInvalidated(2);
-
-        vm.prank(user1);
-        account.invalidateNonce(2);
     }
 
     // ========================================================================
@@ -250,7 +221,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
     }
 
     // ========================================================================
-    // WithdrawExecuted event + WithdrawFailed revert
+    // WithdrawExecuted event + ETH transfer failure revert
     // ========================================================================
 
     function test_Withdraw_EmitsWithdrawExecuted() public {
@@ -277,7 +248,7 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
 
         RejectETH rejecter = new RejectETH();
 
-        vm.expectRevert(IOnChainLab.WithdrawFailed.selector);
+        vm.expectRevert(SafeTransferLib.ETHTransferFailed.selector);
         vm.prank(user1);
         account.withdraw(address(rejecter), 0.5 ether);
     }
@@ -436,21 +407,6 @@ contract DataEventsGettersTest is OnChainLabTestSetup {
             }
         }
         assertTrue(found, "FallbackSelectorUninstalled should be emitted");
-    }
-
-    // ========================================================================
-    // RootValidatorUnregistered event
-    // ========================================================================
-
-    function test_OnUninstall_EmitsRootValidatorUnregistered() public {
-        createOclAccount();
-        OnChainLab account = OnChainLab(payable(accountProxy));
-
-        vm.expectEmit(true, true, true, true);
-        emit RootValidatorUnregistered(accountProxy);
-
-        vm.prank(accountProxy);
-        RootValidator(address(rootValidator)).onUninstall(bytes(""));
     }
 
     // ========================================================================

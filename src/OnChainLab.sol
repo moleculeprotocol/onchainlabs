@@ -25,6 +25,7 @@ import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {IExecutor} from "src/interfaces/IERC7579Modules.sol";
 //  7579 Imports
 import {ValidationManager} from "src/core/ValidationManager.sol";
+import {ExecutorManager} from "src/core/ExecutorManager.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
 import {ValidatorLib} from "src/utils/ValidationTypeLib.sol";
 import {ModuleLib} from "src/utils/ModuleLib.sol";
@@ -32,7 +33,6 @@ import {
     ValidationType,
     ValidationId,
     ValidationData,
-    ValidationMode,
     ExecMode,
     ExecType,
     ExecModeSelector,
@@ -49,7 +49,8 @@ import {
     EXEC_MODE_DEFAULT,
     MODULE_TYPE_EXECUTOR,
     MODULE_TYPE_FALLBACK,
-    ERC1271_INVALID
+    ERC1271_INVALID,
+    MODULE_TYPE_VALIDATOR
 } from "src/types/Constants.sol";
 import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
@@ -58,6 +59,9 @@ import {OclIdLib} from "src/utils/OclIdLib.sol";
 import {ERC7484RegistryAdapter} from "src/ERC7484Registry/ERC7484RegistryAdapter.sol";
 import {IERC7484Registry} from "src/interfaces/IERC7484Registry.sol";
 import {IOnChainLab} from "src/interfaces/IOnChainLab.sol";
+import {IOnChainLabBeacon} from "src/interfaces/IOnChainLabBeacon.sol";
+
+import {SafeTransferLib} from "solady-0.1.26/src/utils/SafeTransferLib.sol";
 
 /// @title OnChainLab
 /// @notice ERC-6551/4337/7579 compatible account with modular execution and validation.
@@ -96,6 +100,14 @@ contract OnChainLab is
     ///      legitimate proxy traffic flows through unimpeded.
     address private immutable SELF;
 
+    /// @notice Beacon address that supplies the trusted-attester set used
+    ///         when this account performs ERC-7484 attestation checks.
+    /// @dev    Set once at implementation deployment by the factory. The
+    ///         beacon owner is the only entity that can rotate the set,
+    ///         so the account itself cannot influence which attesters its
+    ///         registry checks consult.
+    address public immutable BEACON;
+
     /// @notice State counter that tracks the number of executions performed by this account
     /// @dev This variable is incremented with each execution to track state changes
     ///      It can be used to prevent users from modifying the state of the account before a transfer of ownership
@@ -132,6 +144,16 @@ contract OnChainLab is
         _;
     }
 
+    /// @notice Restricts access to operations that require the account to be initialized.
+    /// @dev Reverts with NotInitialized when the root validator slot is unset, which is
+    ///      the canonical signal that initialize() has not run on this account.
+    modifier whenInitialized() {
+        if (ValidationId.unwrap(_validationStorage().rootValidator) == bytes21(0)) {
+            revert NotInitialized();
+        }
+        _;
+    }
+
     // ============================================================================
     // CONSTRUCTOR
     // ============================================================================
@@ -139,12 +161,17 @@ contract OnChainLab is
     /// @notice Initializes immutable config and the EIP-712 domain.
     /// @param _entrypoint ERC-4337 EntryPoint used for validation/execution.
     /// @param _rootValidator Root validator address encoded into ValidationId.
+    /// @param _beacon Beacon address that supplies the trusted-attester set
+    ///        for registry checks. The beacon's owner governs this set.
     /// @dev Also marks the implementation storage with a sentinel root validator.
-    constructor(IEntryPoint _entrypoint, address _rootValidator) EIP712("Molecule OnChainLab", "0.0.1") {
+    constructor(IEntryPoint _entrypoint, address _rootValidator, address _beacon)
+        EIP712("Molecule OnChainLab", "0.0.1")
+    {
         FACTORY = msg.sender;
         DEFAULT_ROOT_VALIDATOR = ValidationId.wrap(bytes21(abi.encodePacked(bytes1(0x00), _rootValidator)));
         ENTRYPOINT = _entrypoint;
         SELF = address(this);
+        BEACON = _beacon;
         /// @notice Set the root validator of the implementation contract's storage to a sentinel value, "deadbeef"
         ///         This marks that the constructor ran, but there is no real validator associated with the implementation contract's storage.
         ///         The implementation storage is not used in a proxy pattern, so this prevents misuse of the implementation.
@@ -153,19 +180,17 @@ contract OnChainLab is
 
     /// @notice Initializes registry configuration and installs the root validator.
     /// @param _registry ERC-7484 registry address.
-    /// @param attesters Initial attesters for the registry adapter.
-    /// @param threshold Attestation threshold for registry checks.
     /// @param validatorData Initialization data for the root validator.
-    /// @dev Callable only once by the factory.
-    function initialize(address _registry, address[] calldata attesters, uint8 threshold, bytes calldata validatorData)
-        external
-    {
+    /// @dev Callable only once by the factory. The trusted-attester set used
+    ///      by registry checks is sourced from BEACON at call time and is
+    ///      not stored on the account.
+    function initialize(address _registry, bytes calldata validatorData) external {
         // Only the factory can initialize the account
         if (msg.sender != FACTORY) {
             revert InvalidFactory();
         }
-        // Set the Module Registry
-        setRegistry(IERC7484Registry(_registry), attesters, threshold);
+        // Configure the ERC-7484 attestation registry and trusted attesters.
+        setRegistry(IERC7484Registry(_registry));
         // Create a pointer to the validation storage
         ValidationStorage storage vs = _validationStorage();
         // Check if the root validator is already set
@@ -178,13 +203,12 @@ contract OnChainLab is
         if (vType != VALIDATION_TYPE_ROOT) {
             revert InvalidValidationType();
         }
-        // Set the root validator
-        _setRootValidator(DEFAULT_ROOT_VALIDATOR);
+        // Bind the account to its root validator. The slot is one-shot: the
+        // AlreadyInitialized guard above prevents any later reassignment.
+        vs.rootValidator = DEFAULT_ROOT_VALIDATOR;
 
         // Install the root validator
-        ValidationConfig memory config = ValidationConfig({nonce: uint32(1)});
-        vs.currentNonce = 1;
-        _installValidation(DEFAULT_ROOT_VALIDATOR, config, validatorData);
+        _installValidation(DEFAULT_ROOT_VALIDATOR, validatorData);
     }
 
     // ============================================================================
@@ -229,8 +253,11 @@ contract OnChainLab is
 
         // Use the selectorConfig to get the fallback module address
         address fallbackModule = config.module;
-        // Check that the fallback module is approved by the registry
-        registry.check(fallbackModule, MODULE_TYPE_FALLBACK);
+        // Check that the fallback module is approved by the registry,
+        // sourcing the trusted attesters from the beacon so the account
+        // cannot influence which attesters its checks consult.
+        (address[] memory beaconAttesters, uint256 beaconThreshold) = _trustedAttesters();
+        registry.check(fallbackModule, MODULE_TYPE_FALLBACK, beaconAttesters, beaconThreshold);
 
         if (config.callType == CALLTYPE_SINGLE) {
             (success, result) = ExecLib.doFallback2771Call(config.module);
@@ -272,6 +299,7 @@ contract OnChainLab is
         payable
         virtual
         onlyEntryPointOrOwner
+        whenInitialized
         returns (bytes memory result)
     {
         if (operation != 0) revert InvalidOperation();
@@ -283,26 +311,22 @@ contract OnChainLab is
         result = ExecLib.execute(to, value, data);
     }
 
-    /// @notice ERC-4337 execute function - allows execution of transactions via account abstraction
-    /// @dev This function implements the ERC-4337 account abstraction standard, which enables:
-    ///      - Gasless transactions (via paymasters)
-    ///      - Batch transactions
-    ///      - Sponsored transactions
-    ///      - Social recovery and key rotation
-    /// @param to The target address to call
-    /// @param value The amount of native token (ETH) to send with the call
-    /// @param data The calldata to send to the target contract
-    /// @dev This function can be called in two ways:
-    ///      1. Directly by the owner (the NFT owner) - for direct interactions
-    ///      2. By the EntryPoint contract - for UserOperations submitted to the mempool
-    /// @dev The EntryPoint is the singleton contract that validates and executes UserOperations
-    ///      This enables meta-transactions where users sign messages off-chain and relayers submit them
-    /// @dev Note: This function has a different signature than the ERC-6551 execute function
-    ///      (no operation parameter), allowing Solidity to distinguish between the two via function overloading
-    function execute(address to, uint256 value, bytes calldata data) external payable onlyEntryPointOrOwner {
+    /// @notice ERC-4337 execute entrypoint — dispatches a single call from the account.
+    /// @param to Target address to call.
+    /// @param value Amount of native token (wei) to forward.
+    /// @param data Calldata to send to the target.
+    /// @return result Return data from the inner call. Direct NFT-owner callers can inspect it;
+    ///         EntryPoint-mediated callers see it discarded by the EntryPoint.
+    function execute(address to, uint256 value, bytes calldata data)
+        external
+        payable
+        onlyEntryPointOrOwner
+        whenInitialized
+        returns (bytes memory result)
+    {
         state++;
         emit StateUpdated(state);
-        ExecLib.execute(to, value, data);
+        result = ExecLib.execute(to, value, data);
     }
 
     /// @notice ERC-7579 execution entrypoint for UserOperations.
@@ -310,9 +334,18 @@ contract OnChainLab is
     ///      The EntryPoint calls this function with `ExecMode`-encoded calldata, and the account
     ///      dispatches the execution via `ExecLib.execute`. Keeping this path EntryPoint-only
     ///      enforces that ERC-7579 execution is mediated by ERC-4337 validation.
+    /// @dev Returns nothing by design: the EntryPoint is the only caller and does not propagate
+    ///      execute's return data, so plumbing a return value through would be cosmetic. The
+    ///      signature also matches the canonical IERC7579Account interface shape; surfacing
+    ///      return data would diverge from that spec.
     /// @param execMode Encoded execution mode (call type, exec type, selector, payload).
     /// @param executionCalldata Encoded target/value/calldata per the ERC-7579 mode.
-    function execute(ExecMode execMode, bytes calldata executionCalldata) external payable onlyEntryPoint {
+    function execute(ExecMode execMode, bytes calldata executionCalldata)
+        external
+        payable
+        onlyEntryPoint
+        whenInitialized
+    {
         state++;
         emit StateUpdated(state);
         ExecLib.execute(execMode, executionCalldata);
@@ -321,12 +354,13 @@ contract OnChainLab is
     /// @notice Sends ETH from the account to a recipient.
     /// @param to Recipient address.
     /// @param amount Amount of ETH to transfer.
-    /// @dev Uses a low-level call to forward all available gas.
-    function withdraw(address to, uint256 amount) external onlyEntryPointOrOwner {
+    /// @dev Uses solady's SafeTransferLib so the recipient cannot inflate caller memory
+    ///      by returning a large payload — the call site never copies returndata. Reverts
+    ///      with SafeTransferLib.ETHTransferFailed if the recipient rejects the transfer.
+    function withdraw(address to, uint256 amount) external onlyEntryPointOrOwner whenInitialized {
         state++;
         emit StateUpdated(state);
-        (bool success,) = to.call{value: amount}("");
-        if (!success) revert WithdrawFailed();
+        SafeTransferLib.safeTransferETH(to, amount);
         emit WithdrawExecuted(to, amount);
     }
 
@@ -354,12 +388,6 @@ contract OnChainLab is
         emit EntryPointWithdrawExecuted(to, amount);
     }
 
-    /// @notice Invalidates validator installation nonces below `newNonce`.
-    /// @dev Raises the minimum valid nonce threshold and only advances current nonce if it is below the new floor.
-    function invalidateNonce(uint32 newNonce) external onlyEntryPointOrOwner {
-        ValidationManager._invalidateNonce(newNonce);
-    }
-
     /// @notice ERC-6551 interface check for signer validity.
     /// @dev This function is required by the IERC6551Account interface and is used by external contracts
     ///      (like marketplaces or registries) to verify if an address has permission to sign for this account
@@ -385,15 +413,10 @@ contract OnChainLab is
         payable
         override
         onlyEntryPoint
+        whenInitialized
         returns (ValidationData validationData)
     {
-        // Validation mode is 0x01, which is the default validation mode (and the only mode we support currently)
-        // forge-lint: disable-next-line(unsafe-typecast) // 0x01 fits into bytes1 and is an expected constant.
-        ValidationMode validationMode = ValidationMode.wrap(bytes1(hex"01"));
-        // The root validator is the default root validator
-        ValidationId rootValidatorId = DEFAULT_ROOT_VALIDATOR;
-        // Call the validateUserOp function in the ValidationManager contract
-        validationData = ValidationManager._validateUserOp(validationMode, rootValidatorId, userOp, userOpHash);
+        validationData = ValidationManager._validateUserOp(DEFAULT_ROOT_VALIDATOR, userOp, userOpHash);
 
         // Inline assembly block to refund excess ETH to the EntryPoint (caller) if missingAccountFunds > 0.
         // This is an ERC-4337 pattern: EntryPoint sends funds to the account for validation costs,
@@ -418,22 +441,39 @@ contract OnChainLab is
     /// @param module Module address to install.
     /// @param initData Module-specific initialization data.
     /// @dev Requires registry approval for the module.
+    /// @dev Increments `state` so that integrators tracking this counter
+    ///      observe every substantive mutation of the account.
     function installModule(uint256 moduleType, address module, bytes calldata initData)
         external
         payable
         override
         onlyEntryPoint
+        whenInitialized
     {
+        // Bump the state counter before any module-type branching so the
+        // counter advances on every accepted install regardless of which
+        // module path is taken.
+        state++;
+        emit StateUpdated(state);
+
+        // Source the trusted attesters once for whichever module branch runs.
+        (address[] memory beaconAttesters, uint256 beaconThreshold) = _trustedAttesters();
+
         if (moduleType == MODULE_TYPE_EXECUTOR) {
             if (initData.length == 0) revert InvalidModuleInitData();
-            // Enforce registry approval before installation (defense-in-depth).
-            registry.check(module, MODULE_TYPE_EXECUTOR);
+            // Enforce registry approval before installation using attesters
+            // from the beacon, not from the account's per-account slot.
+            registry.check(module, MODULE_TYPE_EXECUTOR, beaconAttesters, beaconThreshold);
             InstallExecutorData memory data = abi.decode(initData, (InstallExecutorData));
-            _installExecutor(IExecutor(module), data.executorData);
+            // Capture the current bound NFT owner alongside the installation
+            // so the dispatch path can later compare the recorded value
+            // against signer() and refuse calls after an ownership change.
+            _installExecutor(IExecutor(module), signer(), data.executorData);
         } else if (moduleType == MODULE_TYPE_FALLBACK) {
             if (initData.length == 0) revert InvalidModuleInitData();
-            // Enforce registry approval before installation (defense-in-depth).
-            registry.check(module, MODULE_TYPE_FALLBACK);
+            // Enforce registry approval before installation using attesters
+            // from the beacon, not from the account's per-account slot.
+            registry.check(module, MODULE_TYPE_FALLBACK, beaconAttesters, beaconThreshold);
             InstallFallbackData memory data = abi.decode(initData, (InstallFallbackData));
             _installSelector(data.selector, module, data.callType, data.callerPolicy, data.selectorData, data.overwrite);
         } else {
@@ -447,14 +487,26 @@ contract OnChainLab is
     /// @param moduleType Module type id.
     /// @param module Module address to uninstall.
     /// @param deInitData Module-specific deinitialization data.
+    /// @dev Increments `state` so that integrators tracking this counter
+    ///      observe every substantive mutation of the account.
     function uninstallModule(uint256 moduleType, address module, bytes calldata deInitData)
         external
         payable
         override
         onlyEntryPoint
+        whenInitialized
     {
+        // Bump the state counter before module-type branching so the
+        // counter advances on every accepted uninstall regardless of the
+        // module path taken.
+        state++;
+        emit StateUpdated(state);
+
         bool shouldCallOnUninstall = true;
         if (moduleType == MODULE_TYPE_EXECUTOR) {
+            if (!_executorConfig(IExecutor(module)).installed) {
+                revert InvalidExecutor();
+            }
             _clearExecutorData(IExecutor(module));
         } else if (moduleType == MODULE_TYPE_FALLBACK) {
             if (deInitData.length < 4) {
@@ -483,31 +535,50 @@ contract OnChainLab is
     /// @param execMode Encoded execution mode.
     /// @param executionCalldata Encoded execution payload.
     /// @return returnData Array of call return data.
+    /// @dev Increments `state` so that integrators tracking this counter
+    ///      observe every substantive mutation of the account.
     function executeFromExecutor(ExecMode execMode, bytes calldata executionCalldata)
         external
         payable
+        whenInitialized
         returns (bytes[] memory returnData)
     {
+        // Bump the state counter before performing any work so the counter
+        // advances on every accepted executor dispatch.
+        state++;
+        emit StateUpdated(state);
+
         // Check if the executor module (msg.sender) is approved by the registry
         // First decode execMode to get the callType
         (CallType callType,,,) = ExecLib.decode(execMode);
         if (callType == CALLTYPE_SINGLE) {
-            // Check if the executor module is approved by the registry
-            registry.check(msg.sender, MODULE_TYPE_EXECUTOR);
+            // Check if the executor module is approved by the registry,
+            // sourcing the trusted attesters from the beacon.
+            (address[] memory beaconAttesters, uint256 beaconThreshold) = _trustedAttesters();
+            registry.check(msg.sender, MODULE_TYPE_EXECUTOR, beaconAttesters, beaconThreshold);
         } else {
             // Currently only single call type is supported
             revert UnsupportedCallType();
         }
 
         // Check if the executor module is installed in the account. No modifier needed, checking if msg.sender is a registered executor will replace the modifier
-        if (!_executorConfig(IExecutor(msg.sender)).installed) {
+        ExecutorManager.ExecutorConfig storage cfg = _executorConfig(IExecutor(msg.sender));
+        if (!cfg.installed) {
             revert InvalidExecutor();
+        }
+        // Refuse the dispatch if the bound NFT owner has changed since the
+        // executor was installed. Reinstalling the executor under a new
+        // owner refreshes ownerAtInstall and re-enables the dispatch.
+        if (signer() != cfg.ownerAtInstall) {
+            revert ExecutorOwnerMismatch();
         }
         returnData = ExecLib.execute(execMode, executionCalldata);
     }
 
     /// @notice Checks if a module typeId is supported by the account.
-    /// @dev The account currently supports Executor, Fallback, and Validator module types.
+    /// @dev The account currently supports Executor and Fallback module types installable via
+    ///      installModule(). Validators are not externally installable — the root validator is
+    ///      bound at initialize() and sealed for the account's lifetime.
     /// @param moduleTypeId The module type identifier to check for support.
     /// @return bool True if the moduleTypeId is supported, false otherwise.
     function supportsModule(uint256 moduleTypeId) external pure override returns (bool) {
@@ -566,6 +637,12 @@ contract OnChainLab is
                 return false;
             }
             return _selectorConfig(bytes4(additionalContext[0:4])).module == module;
+        } else if (moduleTypeId == MODULE_TYPE_VALIDATOR) {
+            // Guard the uninitialized case: an unset rootValidator slot extracts to address(0),
+            // which would otherwise falsely match queries for module == address(0).
+            ValidationId vId = _validationStorage().rootValidator;
+            if (ValidationId.unwrap(vId) == bytes21(0)) return false;
+            return module == address(ValidatorLib.getValidator(vId));
         } else {
             return false;
         }
@@ -758,6 +835,17 @@ contract OnChainLab is
     // ============================================================================
     // INTERNAL FUNCTIONS
     // ============================================================================
+
+    /// @notice Loads the trusted-attester set used by registry checks.
+    /// @dev    The set is held on the beacon and queried at call time, so
+    ///         every install and executor dispatch reflects the latest
+    ///         beacon-owner configuration. The account itself has no
+    ///         storage of its own that would let it influence this set.
+    /// @return attesters Sorted, unique attester addresses.
+    /// @return threshold Minimum valid attestations required for a check.
+    function _trustedAttesters() internal view returns (address[] memory attesters, uint256 threshold) {
+        return IOnChainLabBeacon(BEACON).getTrustedAttesters();
+    }
 
     /// @notice Internal helper function that checks if an address is a valid signer for this account
     /// @dev This function encapsulates the signer validation logic, making it reusable across the contract

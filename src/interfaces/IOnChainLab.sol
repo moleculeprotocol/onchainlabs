@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.33;
 
-import {ValidationId} from "src/types/Types.sol";
-
 /// @title IOnChainLab
 /// @notice Supplementary interface exposing OCL-specific functions not covered by existing ERC interfaces.
-/// @dev rootValidator(), currentNonce(), validNonceFrom() are provided by ValidationManager and are not
-///      redeclared here to avoid diamond-inheritance override conflicts.
+/// @dev rootValidator() is provided by ValidationManager and is not redeclared here to avoid
+///      diamond-inheritance override conflicts.
 interface IOnChainLab {
     // ============================================================================
     // EVENTS
@@ -24,11 +22,6 @@ interface IOnChainLab {
     /// @param amount The amount of ETH withdrawn.
     event EntryPointWithdrawExecuted(address indexed to, uint256 amount);
 
-    /// @notice Emitted when validator nonces are invalidated.
-    event NonceInvalidated(uint32 newNonce);
-
-    /// @notice Emitted when the root validator is updated.
-    event RootValidatorUpdated(ValidationId rootValidator);
 
     /// @notice Emitted when the account state counter is incremented.
     event StateUpdated(uint256 newState);
@@ -55,6 +48,12 @@ interface IOnChainLab {
     /// @notice Thrown when the executor is invalid in executeFromExecutor.
     error InvalidExecutor();
 
+    /// @notice Thrown when an installed executor is invoked while the
+    ///         current bound NFT owner differs from the address that
+    ///         owned the NFT at the time the executor was installed.
+    /// @dev    Reinstalling the module captures a fresh owner snapshot.
+    error ExecutorOwnerMismatch();
+
     /// @notice Thrown when the selector is invalid in fallback().
     error InvalidSelector();
 
@@ -67,8 +66,10 @@ interface IOnChainLab {
     /// @notice Thrown when the init data is invalid during module installation.
     error InvalidModuleInitData();
 
-    /// @notice Thrown when an ETH withdrawal transfer fails.
-    error WithdrawFailed();
+    /// @notice Thrown when an account operation is attempted before initialization completes.
+    /// @dev Signals that the account proxy exists but has not been initialized through the
+    ///      factory's trusted setup, so its root validator slot is still unset.
+    error NotInitialized();
 
     /// @notice Thrown when the implementation contract is invoked directly instead of via a proxy.
     error DirectCallNotAllowed();
@@ -84,11 +85,11 @@ interface IOnChainLab {
 
     /// @notice Initializes registry configuration and installs the root validator.
     /// @param _registry ERC-7484 registry address.
-    /// @param attesters Initial attesters for the registry adapter.
-    /// @param threshold Attestation threshold for registry checks.
     /// @param validatorData Initialization data for the root validator.
-    function initialize(address _registry, address[] calldata attesters, uint8 threshold, bytes calldata validatorData)
-        external;
+    /// @dev The trusted-attester set used by registry checks is sourced from
+    ///      the beacon at call time and is not stored on the account, so it
+    ///      is not part of the initialization signature.
+    function initialize(address _registry, bytes calldata validatorData) external;
 
     /// @notice Sends ETH from the account to a recipient.
     /// @param to Recipient address.
@@ -105,9 +106,6 @@ interface IOnChainLab {
     /// @param amount Amount of ETH to withdraw from the EntryPoint deposit.
     function withdrawFromEntryPoint(address payable to, uint256 amount) external;
 
-    /// @notice Invalidates validator installation nonces below `newNonce`.
-    /// @param newNonce The new minimum valid nonce threshold.
-    function invalidateNonce(uint32 newNonce) external;
 
     // ============================================================================
     // EXTERNAL FUNCTIONS — View

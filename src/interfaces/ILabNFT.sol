@@ -53,9 +53,6 @@ interface ILabNFT {
     /// @notice Thrown when the admin address is zero during initialization.
     error InvalidAdmin(address admin);
 
-    /// @notice Thrown when an ETH withdrawal transfer fails.
-    error WithdrawFailed();
-
     /// @notice Thrown when mint is called with insufficient msg.value to cover the configured fee.
     /// @param provided The msg.value forwarded by the caller.
     /// @param required The currently configured mint fee in wei.

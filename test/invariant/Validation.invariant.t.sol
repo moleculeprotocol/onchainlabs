@@ -25,7 +25,6 @@ contract ValidationHandler {
 
     uint256 public successfulOps;
     uint256 public failedOps;
-    uint32 public lastValidNonceFrom;
 
     address internal _user1;
     uint256 internal _user1Key;
@@ -175,11 +174,5 @@ contract ValidationInvariantTest is OnChainLabTestSetup {
             handler.currentOwner(),
             "Account owner should match handler's tracked current owner"
         );
-    }
-
-    /// @notice validNonceFrom never decreases.
-    function invariant_NonceMonotonicity() public view {
-        uint32 currentValidFrom = OnChainLab(payable(accountProxy)).validNonceFrom();
-        assertTrue(currentValidFrom >= handler.lastValidNonceFrom(), "validNonceFrom should never decrease");
     }
 }

@@ -42,22 +42,44 @@ contract RootValidator is IValidator {
     event RootValidatorUnregistered(address indexed onchainlab);
 
     // ============================================================================
+    // ERRORS
+    // ============================================================================
+
+    /// @notice Reverts when install data is shorter than the 20-byte address payload.
+    error InvalidInstallData(uint256 length);
+
+    /// @notice Reverts when the install caller does not match the bound account in the payload.
+    error InstallSenderMismatch(address caller, address bound);
+
+    /// @notice Reverts on any attempt to uninstall the root validator.
+    error RootValidatorIsPermanent();
+
+    // ============================================================================
     // EXTERNAL FUNCTIONS
     // ============================================================================
 
     /// @notice Installs the root validator for the calling smart account.
     /// @param _data ABI-encoded install data whose first 20 bytes contain the bound `OnChainLab` address.
-    /// @dev Stores the linked account address in validator storage and emits `RootValidatorRegistered`.
+    /// @dev Set-once binding: `msg.sender` must equal the bound address and storage must be empty.
+    ///      Reverts with `InvalidInstallData` if the payload is short, `InstallSenderMismatch` if
+    ///      the bound address does not match `msg.sender`, or `AlreadyInitialized` if a binding
+    ///      already exists for `msg.sender`.
     function onInstall(bytes calldata _data) external payable override {
+        if (_data.length < 20) revert InvalidInstallData(_data.length);
         address payable onchainlab = payable(address(bytes20(_data[0:20])));
+        if (onchainlab != msg.sender) revert InstallSenderMismatch(msg.sender, onchainlab);
+        if (ecdsaValidatorStorage[msg.sender].onchainlab != address(0)) {
+            revert AlreadyInitialized(msg.sender);
+        }
         ecdsaValidatorStorage[msg.sender].onchainlab = onchainlab;
         emit RootValidatorRegistered(onchainlab);
     }
 
+    /// @notice Disallowed: the root validator binding is permanent for the lifetime of the account.
+    /// @dev Always reverts with `RootValidatorIsPermanent`. The `IModule` interface requires this
+    ///      function to be implemented, but no caller path is authorized to remove the binding.
     function onUninstall(bytes calldata) external payable override {
-        if (!_isInitialized(msg.sender)) revert NotInitialized(msg.sender);
-        emit RootValidatorUnregistered(ecdsaValidatorStorage[msg.sender].onchainlab);
-        delete ecdsaValidatorStorage[msg.sender];
+        revert RootValidatorIsPermanent();
     }
 
     /// @notice Validates a user operation signature for the calling smart account.
