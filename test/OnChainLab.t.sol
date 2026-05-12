@@ -17,6 +17,7 @@ import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {IAccount as ERC4337Account} from "src/interfaces/IERC4337Account.sol";
 import {IERC165} from "@openzeppelin-contracts-5.6.0/interfaces/IERC165.sol";
 import {IERC1271} from "@openzeppelin-contracts-5.6.0/interfaces/IERC1271.sol";
+import {MessageHashUtils} from "@openzeppelin-contracts-5.6.0/utils/cryptography/MessageHashUtils.sol";
 import {MockUpgradedOnChainLab} from "./mock/MockUpgradedOnChainLab.sol";
 import {MockCallContract} from "./mock/MockCallContract.sol";
 import {MockRevertingExecutor} from "./mock/MockRevertingExecutor.sol";
@@ -27,12 +28,15 @@ import {PackedUserOperation} from "src/interfaces/PackedUserOperation.sol";
 import {ExecMode, CallType} from "src/types/Types.sol";
 import {ExecLib} from "src/utils/ExecLib.sol";
 import {
+    CANONICAL_CHAIN_ID,
     ERC1271_MAGICVALUE,
+    ERC1271_INVALID,
     MODULE_TYPE_EXECUTOR,
     MODULE_TYPE_FALLBACK,
     MODULE_TYPE_VALIDATOR
 } from "src/types/Constants.sol";
 import {InstallExecutorData} from "src/types/Structs.sol";
+import {OclIdLib} from "src/utils/OclIdLib.sol";
 
 contract OnChainLabTest is OnChainLabTestBase {
     function setUp() public override {
@@ -379,20 +383,24 @@ contract OnChainLabTest is OnChainLabTestBase {
     // ERC-1271 SIGNATURE VALIDATION
     // ============================================================================
 
-    /// @notice ERC-1271 isValidSignature with a valid ECDSA signature (fallback path)
-    function test_IsValidSignature_ValidECDSAFallback() public {
+    /// @notice ERC-1271 isValidSignature accepts an ECDSA signature over the account-bound EIP-712 digest
+    /// @dev The ECDSA-fallback path verifies a signature recovered from
+    ///      `MessageHashUtils.toTypedDataHash(_domainSeparatorV4(), hash)`, scoping the
+    ///      signature to this verifying contract on this chain.
+    function test_IsValidSignature_AcceptsAccountBoundDigest() public {
         createOclAccount();
 
         bytes32 messageHash = keccak256("coverage test message");
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, messageHash);
+        bytes32 digest = _accountBoundDigest(accountProxy, messageHash);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, digest);
         bytes memory signature = abi.encodePacked(r, s, v);
 
         bytes4 result = OnChainLab(payable(accountProxy)).isValidSignature(messageHash, signature);
-        assertEq(result, IERC1271.isValidSignature.selector, "Valid ECDSA signature should return magic value");
+        assertEq(result, IERC1271.isValidSignature.selector, "Account-bound digest must validate against this OCL");
     }
 
-    /// @notice ERC-1271 isValidSignature with an invalid signature returns bytes4(0)
-    function test_IsValidSignature_InvalidSignatureReturnsZero() public {
+    /// @notice ERC-1271 isValidSignature with an invalid signature returns the canonical EIP-1271 invalid sentinel
+    function test_IsValidSignature_InvalidSignatureReturnsErc1271Invalid() public {
         createOclAccount();
 
         bytes32 messageHash = keccak256("coverage test message");
@@ -401,7 +409,105 @@ contract OnChainLabTest is OnChainLabTestBase {
         bytes memory signature = abi.encodePacked(r, s, v);
 
         bytes4 result = OnChainLab(payable(accountProxy)).isValidSignature(messageHash, signature);
-        assertEq(result, bytes4(0), "Invalid signature should return bytes4(0)");
+        assertEq(result, ERC1271_INVALID, "Invalid signature should return ERC1271_INVALID (0xffffffff)");
+    }
+
+    /// @notice Post-fix mirror of the audit PoC `test_PoC_SameChainCrossAccountReplay`. One EOA
+    ///         owning two OCLs must not have a single raw-hash ECDSA signature validate against
+    ///         either: the fallback binds the verified digest to this account's EIP-712 domain.
+    function test_PoC_SameChainCrossAccountReplay_Mitigated() public {
+        vm.startPrank(user1);
+        (address oclA,) = _mintAndCreateAccount(user1, bytes32(0));
+        (address oclB,) = _mintAndCreateAccount(user1, bytes32(0));
+        vm.stopPrank();
+
+        assertTrue(oclA != oclB, "sibling OCLs must have distinct addresses");
+        assertEq(OnChainLab(payable(oclA)).owner(), user1, "OCL_A.owner() = user1");
+        assertEq(OnChainLab(payable(oclB)).owner(), user1, "OCL_B.owner() = user1");
+
+        bytes32 messageHash = keccak256("authorize action on this OCL");
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, messageHash);
+        bytes memory signature = abi.encodePacked(r, s, v);
+
+        assertEq(
+            OnChainLab(payable(oclA)).isValidSignature(messageHash, signature),
+            ERC1271_INVALID,
+            "raw-hash signature must not validate against OCL_A"
+        );
+        assertEq(
+            OnChainLab(payable(oclB)).isValidSignature(messageHash, signature),
+            ERC1271_INVALID,
+            "raw-hash signature must not validate against OCL_B"
+        );
+    }
+
+    /// @notice The account-bound digest for OCL_A validates against OCL_A on a two-OCL sibling layout.
+    function test_IsValidSignature_AcceptsAccountBoundDigest_OnSibling() public {
+        vm.startPrank(user1);
+        (address oclA,) = _mintAndCreateAccount(user1, bytes32(0));
+        (address oclB,) = _mintAndCreateAccount(user1, bytes32(0));
+        vm.stopPrank();
+        assertTrue(oclA != oclB, "sibling OCLs must have distinct addresses");
+
+        bytes32 messageHash = keccak256("authorize action on this OCL");
+        bytes32 digestForA = _accountBoundDigest(oclA, messageHash);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, digestForA);
+        bytes memory signature = abi.encodePacked(r, s, v);
+
+        assertEq(
+            OnChainLab(payable(oclA)).isValidSignature(messageHash, signature),
+            IERC1271.isValidSignature.selector,
+            "account-bound digest must validate against the intended OCL"
+        );
+    }
+
+    /// @notice A signature over OCL_A's account-bound digest must not validate against OCL_B.
+    /// @dev    Direct post-fix assertion for the cross-account isolation property: signatures are
+    ///         scoped to the verifyingContract baked into the EIP-712 domain.
+    function test_RevertWhen_AccountBoundDigestForA_ReplayedAgainstB() public {
+        vm.startPrank(user1);
+        (address oclA,) = _mintAndCreateAccount(user1, bytes32(0));
+        (address oclB,) = _mintAndCreateAccount(user1, bytes32(0));
+        vm.stopPrank();
+        assertTrue(oclA != oclB, "sibling OCLs must have distinct addresses");
+
+        bytes32 messageHash = keccak256("authorize action on this OCL");
+        bytes32 digestForA = _accountBoundDigest(oclA, messageHash);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, digestForA);
+        bytes memory signature = abi.encodePacked(r, s, v);
+
+        assertEq(
+            OnChainLab(payable(oclB)).isValidSignature(messageHash, signature),
+            ERC1271_INVALID,
+            "OCL_A's account-bound signature must not validate against OCL_B"
+        );
+    }
+
+    /// @notice Symmetry: account-bound digest for OCL_B validates against OCL_B.
+    function test_IsValidSignature_AcceptsAccountBoundDigest_ForOclB() public {
+        vm.startPrank(user1);
+        (address oclA,) = _mintAndCreateAccount(user1, bytes32(0));
+        (address oclB,) = _mintAndCreateAccount(user1, bytes32(0));
+        vm.stopPrank();
+        assertTrue(oclA != oclB, "sibling OCLs must have distinct addresses");
+
+        bytes32 messageHash = keccak256("authorize action on this OCL");
+        bytes32 digestForB = _accountBoundDigest(oclB, messageHash);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, digestForB);
+        bytes memory signature = abi.encodePacked(r, s, v);
+
+        assertEq(
+            OnChainLab(payable(oclB)).isValidSignature(messageHash, signature),
+            IERC1271.isValidSignature.selector,
+            "OCL_B accepts a signature over its own account-bound digest"
+        );
+    }
+
+    /// @notice Produces the digest that an off-chain signer must sign to validate against `oclAddr`.
+    /// @dev    Reads the canonical separator from the OCL itself so the test is pinned to the
+    ///         source-of-truth value rather than mirroring OZ EIP712 internals.
+    function _accountBoundDigest(address oclAddr, bytes32 hash) internal view returns (bytes32) {
+        return MessageHashUtils.toTypedDataHash(OnChainLab(payable(oclAddr)).DOMAIN_SEPARATOR(), hash);
     }
 
     // ============================================================================
@@ -763,5 +869,76 @@ contract OnChainLabTest is OnChainLabTestBase {
             address(onChainLabImplementation).call(abi.encodeWithSelector(bytes4(0xdeadbeef)));
         assertFalse(success, "direct call must revert");
         assertEq(bytes4(returnData), IOnChainLab.DirectCallNotAllowed.selector, "expected DirectCallNotAllowed");
+    }
+    // ============================================================================
+    // WRONG-CHAIN SEMANTICS
+    // ============================================================================
+
+    /// @notice Mints a LabNFT to user1 and creates an OnChainLab proxy whose bytecode
+    ///         footer encodes a non-canonical chainId. The factory always passes the
+    ///         canonical chainId, so this helper bypasses the factory and calls the
+    ///         ERC-6551 Registry directly with the same router address but a
+    ///         caller-supplied chainId. The proxy is left uninitialized; it is only
+    ///         used to exercise surfaces that read bytecode and external NFT state.
+    function _setupWrongChainAccount(uint256 wrongChainId) internal returns (address) {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        bytes32 salt = OclIdLib.deriveCanonicalSalt(address(labNft), 0);
+        return erc6551Registry.createAccount(onChainLabFactory.ROUTER(), salt, wrongChainId, address(labNft), 0);
+    }
+
+    /// @notice Direct call to owner() on a non-canonical-chain proxy reverts.
+    function test_RevertWhen_OwnerCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).owner();
+    }
+
+    /// @notice signer() reverts transitively because it returns owner().
+    function test_RevertWhen_SignerCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).signer();
+    }
+
+    /// @notice The ERC-6551 isValidSigner surface reverts via _isValidSigner -> owner().
+    function test_RevertWhen_IsValidSignerCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+        address candidate = makeAddr("candidate");
+
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).isValidSigner(candidate, "");
+    }
+
+    /// @notice The ERC-1271 isValidSignature surface reverts via the ERC-7739 path,
+    ///         which feeds owner()/signer() into the raw signature comparator.
+    function test_RevertWhen_IsValidSignatureCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+
+        bytes32 messageHash = keccak256("wrong chain message");
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(user1PrivateKey, messageHash);
+        bytes memory signature = abi.encodePacked(r, s, v);
+
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).isValidSignature(messageHash, signature);
+    }
+
+    /// @notice Functions guarded by onlyEntryPointOrOwner revert with WrongChain
+    ///         (not InvalidCaller) when the modifier evaluates signer() on a
+    ///         non-canonical-chain proxy.
+    function test_RevertWhen_ExecuteCalledOnWrongChain() public {
+        uint256 wrongChainId = 1;
+        address wrongChainAccount = _setupWrongChainAccount(wrongChainId);
+
+        vm.prank(user1);
+        vm.expectRevert(abi.encodeWithSelector(IOnChainLab.WrongChain.selector, wrongChainId, CANONICAL_CHAIN_ID));
+        OnChainLab(payable(wrongChainAccount)).execute(address(0), 0, "");
     }
 }

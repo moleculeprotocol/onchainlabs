@@ -3,7 +3,7 @@ pragma solidity ^0.8.33;
 
 import {IModule} from "../interfaces/IERC7579Modules.sol";
 import {CallType, CallerPolicy} from "../types/Types.sol";
-import {SELECTOR_MANAGER_STORAGE_SLOT, CALLTYPE_SINGLE, CALLTYPE_DELEGATECALL} from "../types/Constants.sol";
+import {SELECTOR_MANAGER_STORAGE_SLOT, CALLTYPE_SINGLE} from "../types/Constants.sol";
 
 abstract contract SelectorManager {
     // ============================================================================
@@ -12,7 +12,7 @@ abstract contract SelectorManager {
 
     struct SelectorConfig {
         address module; // 20 bytes for fallback module address
-        CallType callType; // 1 byte for call type (0x00 = CALLTYPE_SINGLE, 0xff = CALLTYPE_DELEGATECALL)
+        CallType callType; // Only CALLTYPE_SINGLE (0x00) is accepted by _installSelector.
         CallerPolicy callerPolicy; // Access policy enforced at dispatch time.
     }
 
@@ -70,8 +70,7 @@ abstract contract SelectorManager {
         }
         if (callType == CALLTYPE_SINGLE) {
             IModule(module).onInstall(selectorData);
-        } else if (callType != CALLTYPE_DELEGATECALL) {
-            // No need to call onInstall for delegatecall because it will be operating in the context of the Lab's storage
+        } else {
             revert InvalidCallType();
         }
         // Store the selector config values

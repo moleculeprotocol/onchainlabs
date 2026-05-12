@@ -15,6 +15,7 @@ import {SignatureChecker} from "@openzeppelin-contracts-5.6.0/utils/cryptography
 import {EIP712} from "@openzeppelin-contracts-5.6.0/utils/cryptography/EIP712.sol";
 import {ERC7739} from "@openzeppelin-contracts-5.6.0/utils/cryptography/signers/draft-ERC7739.sol";
 import {AbstractSigner} from "@openzeppelin-contracts-5.6.0/utils/cryptography/signers/AbstractSigner.sol";
+import {MessageHashUtils} from "@openzeppelin-contracts-5.6.0/utils/cryptography/MessageHashUtils.sol";
 import {IAccount as ERC4337Account} from "src/interfaces/IERC4337Account.sol";
 import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {IEntryPoint} from "src/interfaces/IEntryPoint.sol";
@@ -42,13 +43,13 @@ import {
 import {
     VALIDATION_TYPE_ROOT,
     CALLTYPE_SINGLE,
-    CALLTYPE_DELEGATECALL,
     CANONICAL_CHAIN_ID,
     EXECTYPE_DEFAULT,
     EXECTYPE_TRY,
     EXEC_MODE_DEFAULT,
     MODULE_TYPE_EXECUTOR,
-    MODULE_TYPE_FALLBACK
+    MODULE_TYPE_FALLBACK,
+    ERC1271_INVALID
 } from "src/types/Constants.sol";
 import {InstallExecutorData, InstallFallbackData} from "src/types/Structs.sol";
 import {OclIdLib} from "src/utils/OclIdLib.sol";
@@ -216,13 +217,13 @@ contract OnChainLab is
             // Revert if there is no module installed for this selector
             revert InvalidSelector();
         }
+        // Exhaustive over CallerPolicy values today; the else is a defense-in-depth tripwire
+        // against extending the enum without updating dispatch in lockstep with _installSelector.
         if (config.callerPolicy == CallerPolicy.ENTRYPOINT_ONLY) {
             if (msg.sender != address(ENTRYPOINT)) {
-                // If the sender is not the entrypoint contract, then we will revert
                 revert InvalidCaller();
             }
         } else {
-            // Fail closed for any unknown policy value.
             revert InvalidCallerPolicy();
         }
 
@@ -233,8 +234,6 @@ contract OnChainLab is
 
         if (config.callType == CALLTYPE_SINGLE) {
             (success, result) = ExecLib.doFallback2771Call(config.module);
-        } else if (config.callType == CALLTYPE_DELEGATECALL) {
-            (success, result) = ExecLib.executeDelegatecall(config.module, msg.data);
         } else {
             revert UnsupportedCallType();
         }
@@ -647,10 +646,12 @@ contract OnChainLab is
     /// @dev This function determines ownership by querying the ERC-721 contract for the current owner
     ///      of the token that this account is bound to. The ownership is dynamic - if the NFT is
     ///      transferred, this function will return the new owner automatically.
-    /// @return The address of the current owner of the LabNFT, or address(0) if on wrong chain
-    /// @dev Security: First checks that the chain ID matches the deployment chain ID
-    ///      This prevents cross-chain replay attacks where an account might be used on a different chain
-    ///      If the chain ID doesn't match, returns address(0) to indicate the account is invalid on this chain
+    /// @return The address of the current owner of the LabNFT
+    /// @dev Reverts with WrongChain when invoked on an account whose bytecode-bound chainId
+    ///      differs from CANONICAL_CHAIN_ID, so authorization-bearing surfaces that consume
+    ///      this value (signer, ERC-1271, ERC-6551 isValidSigner, the onlyEntryPointOrOwner
+    ///      modifier, ERC-4337 validation) fail loudly rather than silently returning a
+    ///      sentinel that could be conflated with a real signer.
     /// @dev The function calls token() to get the token binding information, then queries the ERC-721
     ///      contract's ownerOf() function to get the current owner
     /// @dev This creates a direct link between NFT ownership and account control:
@@ -659,7 +660,7 @@ contract OnChainLab is
     ///      - No separate key management or migration needed
     function owner() public view virtual returns (address) {
         (uint256 chainId, address tokenContract, uint256 tokenId) = token();
-        if (chainId != CANONICAL_CHAIN_ID) return address(0);
+        if (chainId != CANONICAL_CHAIN_ID) revert WrongChain(chainId, CANONICAL_CHAIN_ID);
 
         return IERC721(tokenContract).ownerOf(tokenId);
     }
@@ -691,6 +692,16 @@ contract OnChainLab is
         return abi.decode(footer, (uint256, address, uint256));
     }
 
+    /// @notice EIP-712 domain separator for this account.
+    /// @dev Equivalent to `_domainSeparatorV4()`. Encodes (name, version, chainId, verifyingContract)
+    ///      so off-chain signers can produce the same digest the ECDSA-fallback branch of
+    ///      `isValidSignature` verifies, and ERC-1271 consumers can read the canonical value
+    ///      directly without reconstructing it from `eip712Domain()`.
+    /// @return The EIP-712 domain separator scoped to this account on this chain.
+    function DOMAIN_SEPARATOR() external view returns (bytes32) {
+        return _domainSeparatorV4();
+    }
+
     /// @notice ERC-1271 signature validation function with ERC-7739 support and ECDSA fallback
     /// @dev This function implements the ERC-1271 standard for signature validation in smart contracts
     ///      It allows contracts to verify signatures on behalf of the account, enabling meta-transactions
@@ -698,18 +709,23 @@ contract OnChainLab is
     /// @param signature The signature bytes to validate
     /// @return magicValue The magic value indicating validation result:
     ///         - IERC1271.isValidSignature.selector (0x1626ba7e) if valid
-    ///         - bytes4(0) if invalid
+    ///         - ERC1271_INVALID (0xffffffff) if invalid
     ///         - 0x77390001 if ERC-7739 format detected (for cross-chain replay protection)
     /// @dev This function implements a two-tier validation strategy:
-    ///      1. First tries ERC-7739 validation (nested EIP-712 with enhanced cross-chain protection)
-    ///         ERC-7739 provides better security for cross-chain scenarios by including chain-specific data
-    ///      2. Falls back to simple ECDSA validation if ERC-7739 returns invalid (0xffffffff)
-    ///         This ensures backward compatibility with contracts that use simple signatures
-    /// @dev ERC-7739 magic value 0x77390001 indicates the signature format was detected but validation failed
-    ///      This allows callers to distinguish between "invalid signature" and "wrong format"
-    /// @dev The function is public and view-only, making it safe for external contracts to call
+    ///      1. First tries ERC-7739 validation (nested EIP-712 with enhanced cross-chain protection).
+    ///         ERC-7739 wraps the input in a nested EIP-712 structure that embeds this contract's
+    ///         EIP-712 domain (chainId, verifyingContract, name, version), scoping the signature to this verifying
+    ///         contract on this chain and defending against cross-account and cross-chain replay.
+    ///      2. Falls back to ECDSA recovery over the digest produced by wrapping the input hash with
+    ///         this account's EIP-712 domain separator (canonical `\x19\x01 ‖ domain ‖ hash` form).
+    ///         Both branches therefore bind the verified material to (chainId, verifyingContract,
+    ///         name, version), keeping per-account isolation under a single signer key that controls
+    ///         multiple sibling accounts.
+    /// @dev ERC-7739 magic value 0x77390001 indicates the signature format was detected but validation failed.
+    ///      This allows callers to distinguish between "invalid signature" and "wrong format".
+    /// @dev The function is public and view-only, making it safe for external contracts to call.
     /// @dev This override is necessary because ERC7739 also implements isValidSignature, and we need
-    ///      to provide the fallback logic while maintaining ERC-7739's enhanced security features
+    ///      to provide the fallback logic while maintaining ERC-7739's enhanced security features.
     function isValidSignature(bytes32 hash, bytes calldata signature)
         public
         view
@@ -720,11 +736,19 @@ contract OnChainLab is
         // 7739 provides enhanced crosschain replay protection, which is key for crosschain Labs.
         bytes4 erc7739Result = ERC7739.isValidSignature(hash, signature);
 
-        // If ERC7739 returns invalid (0xffffffff), fall back to simple ECDSA
-        // This allows backward compatibility with simple signatures
-        if (erc7739Result == bytes4(0xffffffff)) {
-            bool isValid = SignatureChecker.isValidSignatureNow(owner(), hash, signature);
-            return isValid ? IERC1271.isValidSignature.selector : bytes4(0);
+        // If ERC-7739 rejects the signature with the canonical EIP-1271 invalid
+        // sentinel, fall back to ECDSA recovery over a digest bound to this
+        // account's EIP-712 domain (chainId + verifyingContract + name + version)
+        // using the same domain separator ERC-7739 uses. This scopes the signature
+        // to this verifying contract on this chain, so a single signer key
+        // controlling multiple sibling accounts cannot have one signature validate
+        // across them.
+        if (erc7739Result == ERC1271_INVALID) {
+            bytes32 accountBoundDigest = MessageHashUtils.toTypedDataHash(_domainSeparatorV4(), hash);
+            bool isValid = SignatureChecker.isValidSignatureNow(owner(), accountBoundDigest, signature);
+            // Reuse erc7739Result (== ERC1271_INVALID) on the failure branch so
+            // both validation paths surface the same canonical invalid sentinel.
+            return isValid ? IERC1271.isValidSignature.selector : erc7739Result;
         }
 
         // Return ERC7739's result (valid, invalid, or detection magic value 0x77390001)
