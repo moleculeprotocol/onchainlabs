@@ -192,14 +192,21 @@ contract OnChainLabFactory is IOnChainLabFactory {
         canonicalChainId = config.CANONICAL_CHAIN_ID();
     }
 
-    /// @notice Re-runs account initialization checks through the factory.
-    /// @dev Account creation already initializes accounts, but this entrypoint remains useful
-    ///      as an explicit idempotent initialization trigger.
-    ///      Public access is intentional; the implementation enforces the factory gate.
+    /// @notice Re-runs canonical account initialization for a LabNFT tokenId.
+    /// @dev Permissionless and idempotent. The factory derives the canonical account itself —
+    ///      callers cannot redirect this to off-canonical addresses, accounts bound to other
+    ///      NFT contracts, or accounts for ghost tokenIds. `ownerOf` reverts on unminted ids;
+    ///      `accountOf` returns the deterministic canonical address for the bound LabNFT
+    ///      tokenId on the canonical chain. The internal `_initializeAccount` helper preserves
+    ///      idempotent behavior via the existing `try/catch AlreadyInitialized` path.
+    /// @param tokenId The LabNFT token ID whose canonical account should be initialized.
     // aderyn-fp-next-line(unprotected-initializer)
-    function initializeAccount(address account) external {
-        OnChainLab accountContract = OnChainLab(payable(account));
-        _initializeAccount(accountContract);
+    function initializeAccount(uint256 tokenId) external {
+        IOclDerivationConfig config = _getDerivationConfig();
+        // Existence gate: solady's ERC721 reverts `TokenDoesNotExist()` on unminted ids.
+        IERC721(config.LAB_NFT()).ownerOf(tokenId);
+        address account = config.accountOf(tokenId);
+        _initializeAccount(OnChainLab(payable(account)));
     }
 
     // ============================================================================

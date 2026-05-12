@@ -113,12 +113,12 @@ abstract contract OnChainLabTestSetup is Test {
         return onChainLabFactory.createAccount(tokenId);
     }
 
-    /// @notice Virtual method to re-run initialization checks on an account.
+    /// @notice Virtual method to re-run initialization checks on the canonical account for a tokenId.
     /// @dev The factory create flow already initializes accounts, but this hook is useful for
     ///      idempotency-focused tests.
-    /// @param account The account address to initialize
-    function _initializeAccount(address account) internal virtual {
-        onChainLabFactory.initializeAccount(account);
+    /// @param tokenId The LabNFT tokenId whose canonical account should be initialized.
+    function _initializeAccount(uint256 tokenId) internal virtual {
+        onChainLabFactory.initializeAccount(tokenId);
     }
 
     /// @notice Helper method to create and optionally re-run initialization checks.
@@ -132,7 +132,7 @@ abstract contract OnChainLabTestSetup is Test {
     {
         address account = _createAccount(salt, tokenId);
         if (shouldInitialize) {
-            _initializeAccount(account);
+            _initializeAccount(tokenId);
         }
         return account;
     }

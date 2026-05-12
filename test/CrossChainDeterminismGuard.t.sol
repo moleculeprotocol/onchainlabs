@@ -57,17 +57,17 @@ contract CrossChainDeterminismGuardTest is Test {
     //   forge test --match-test test_LogCurrentCreationCodeHashes -vv
     // =========================================================================
 
-    bytes32 constant PINNED_ERC7484_REGISTRY = 0x97ce023d345dd956620766a0c59d1f16f77da88f09eb088e1631b8ac9172ed6c;
-    bytes32 constant PINNED_ROOT_VALIDATOR = 0x76daf6bb099bfa378cd5da1e6db3fed65112aaeb7106357dfdc526b6266e0517;
+    bytes32 constant PINNED_ERC7484_REGISTRY = 0xb97300b6a1d6e98f180038dc07b2cefdc117791a96d94255d5c59443cf2accf1;
+    bytes32 constant PINNED_ROOT_VALIDATOR = 0x6386f1068b4a69c7dadd04d3f1d2502513da7a10808b54d68ea5e6b50b4b6287;
     bytes32 constant PINNED_LAB_NFT = 0x9f8107a0fe2ffae17bfe1848ed1f728376d7112125809b69fff342e8a652e394;
-    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0x95e9ee2e7c5e8062ad4a7f3d1f84bd85979f666b6abe2b13dd0970cb6cd7926a;
-    bytes32 constant PINNED_ON_CHAIN_LAB = 0xbeb74183a6c01efe7941714a24f99a7133c45462c437eadfe1430f714bff6df9;
+    bytes32 constant PINNED_ON_CHAIN_LAB_FACTORY = 0x4b78a9c514f72903e52e0ec08f1c0536ef086d01f09f389e8b7fd375f75297f4;
+    bytes32 constant PINNED_ON_CHAIN_LAB = 0xa510589f79eedd9c604ce14a29d2cd6665f607ed96788d1be89ccb893640ca5d;
     bytes32 constant PINNED_ON_CHAIN_LAB_BEACON = 0xc361176ad4c0b8ba620ac5ad78795b1de72f94fb92f343cf9b9633ca2812a4ca;
     bytes32 constant PINNED_ON_CHAIN_LAB_ROUTER = 0x2d795ea5500375643cabc4faf704d3578087ddd34369e85a97950f3b05ac17e1;
     bytes32 constant PINNED_OCL_DERIVATION_CONFIG = 0xa88d4608ce8e93a1442fe7d8b152dc3d257427fe65c5802f01b2ecf4e0078391;
     bytes32 constant PINNED_MOLECULE_OCL_DID_REGISTRY =
-        0x3da3e89c1835314ff8926382716e715115418fbbd025d0d991c7f8fd63c381ca;
-    bytes32 constant PINNED_ODF_CO_ATTEST_VERIFIER = 0xb5e793f1be74cfabae2c756d7936da1ed36fa7f4e69c1770070e88b9944e0a1f;
+        0xbc44f56c710607a1db1f1d59ddd3f035a5a75ec62cab9de6049a5f22a650eaad;
+    bytes32 constant PINNED_ODF_CO_ATTEST_VERIFIER = 0xa9d2f1f4e15724a33f09a4d716d450ac7a40b03c523ad89475ff42db5120ebf3;
 
     // =========================================================================
     // BYTECODE HASH PINNING TESTS

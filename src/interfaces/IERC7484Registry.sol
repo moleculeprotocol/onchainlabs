@@ -43,6 +43,9 @@ interface IERC7484Registry {
     /// @notice Thrown when the attestation has been revoked.
     error AttestationRevoked();
 
+    /// @notice Thrown when revoke is called on an attestation that is already revoked.
+    error AttestationAlreadyRevoked();
+
     /// @notice Thrown when the attestation has expired.
     error AttestationExpired();
 

@@ -46,9 +46,18 @@ contract ERC7484Registry is IERC7484Registry {
         emit ModuleAttested(module, msg.sender, moduleType, expirationTime);
     }
 
+    /// @notice Revokes an existing attestation for a module.
+    /// @dev Only the original attester can revoke — the storage mapping is keyed by `msg.sender`.
+    ///      Revocation is terminal: a second call on an already-revoked record reverts so the
+    ///      original `revocationTime` stays immutable and `ModuleRevoked` fires exactly once
+    ///      per attestation lifetime. Off-chain indexers can therefore treat the event as
+    ///      single-fire and the recorded timestamp as the canonical revocation moment.
+    /// @param module The module address whose attestation by `msg.sender` is being revoked.
     function revoke(address module) external {
         AttestationRecord storage attestation = _attestations[module][msg.sender];
         if (attestation.createdAt == 0) revert AttestationNotFound();
+        // Terminal: do not overwrite the recorded revocation time or re-emit the event.
+        if (attestation.revocationTime != 0) revert AttestationAlreadyRevoked();
 
         attestation.revocationTime = uint48(block.timestamp);
 

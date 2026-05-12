@@ -79,6 +79,78 @@ contract ERC7484RegistryTest is Test {
         registry.check(address(module)); // Should revert since revocation is ignored in counts.
     }
 
+    /// @notice Tests that revoking an already-revoked attestation reverts.
+    function test_RevertWhen_RevokeAlreadyRevoked() public {
+        // Attest the module as an executor.
+        vm.prank(attester1); // Make the registry read msg.sender as the attester.
+        registry.attest(address(module), MODULE_TYPE_EXECUTOR, 0, bytes("")); // Attest without expiry.
+
+        // First revoke marks the record as revoked.
+        vm.prank(attester1); // Make the registry read msg.sender as the attester.
+        registry.revoke(address(module)); // First revoke succeeds.
+
+        // Second revoke must revert because the record is already revoked.
+        vm.prank(attester1); // Make the registry read msg.sender as the attester.
+        vm.expectRevert(IERC7484Registry.AttestationAlreadyRevoked.selector); // Expect terminal-revoke guard.
+        registry.revoke(address(module)); // Second call should revert.
+    }
+
+    /// @notice Tests that the original revocation timestamp is preserved across revoke attempts.
+    function test_Revoke_PreservesOriginalRevocationTime() public {
+        // Attest the module as an executor.
+        vm.prank(attester1); // Make the registry read msg.sender as the attester.
+        registry.attest(address(module), MODULE_TYPE_EXECUTOR, 0, bytes("")); // Attest without expiry.
+
+        // Capture the timestamp at which the first revoke is performed.
+        uint48 firstRevokeTime = uint48(block.timestamp); // Snapshot the current block time.
+
+        // First revoke records the original revocation timestamp.
+        vm.prank(attester1); // Make the registry read msg.sender as the attester.
+        registry.revoke(address(module)); // First revoke succeeds and writes revocationTime.
+
+        // Move time forward so any second-write would be observable.
+        vm.warp(block.timestamp + 1 days); // Advance the block timestamp by one day.
+
+        // Second revoke must revert and must NOT update revocationTime.
+        vm.prank(attester1); // Make the registry read msg.sender as the attester.
+        vm.expectRevert(IERC7484Registry.AttestationAlreadyRevoked.selector); // Expect terminal-revoke guard.
+        registry.revoke(address(module)); // Second call should revert.
+
+        // Read back the attestation record to confirm the original timestamp is preserved.
+        IERC7484Registry.AttestationRecord memory record = registry.getAttestation(address(module), attester1);
+        assertEq(
+            uint256(record.revocationTime),
+            uint256(firstRevokeTime),
+            "revocationTime must remain at the first-revoke timestamp"
+        );
+    }
+
+    /// @notice Tests that ModuleRevoked is emitted exactly once across multiple revoke attempts.
+    function test_Revoke_OnlyEmitsEventOnce() public {
+        // Attest the module as an executor.
+        vm.prank(attester1); // Make the registry read msg.sender as the attester.
+        registry.attest(address(module), MODULE_TYPE_EXECUTOR, 0, bytes("")); // Attest without expiry.
+
+        // Capture the timestamp at which the first revoke is performed.
+        uint48 firstRevokeTime = uint48(block.timestamp); // Snapshot the current block time.
+
+        // Expect a single ModuleRevoked emission for the first revoke.
+        vm.expectEmit(true, true, false, true, address(registry)); // Match indexed module/attester and data.
+        emit IERC7484Registry.ModuleRevoked(address(module), attester1, firstRevokeTime); // Expected event payload.
+
+        // First revoke succeeds and emits the event.
+        vm.prank(attester1); // Make the registry read msg.sender as the attester.
+        registry.revoke(address(module)); // Emits ModuleRevoked.
+
+        // Move time forward so any second emission would carry a different timestamp.
+        vm.warp(block.timestamp + 1 days); // Advance the block timestamp by one day.
+
+        // Second revoke must revert before reaching the emit; the revert proves no second event fires.
+        vm.prank(attester1); // Make the registry read msg.sender as the attester.
+        vm.expectRevert(IERC7484Registry.AttestationAlreadyRevoked.selector); // Expect terminal-revoke guard.
+        registry.revoke(address(module)); // Second call should revert without emitting.
+    }
+
     /// @notice Tests that expired attestations do not count toward the threshold.
     function test_Expiry_RemovesApproval() public {
         // Build a sorted attester list for the account.
