@@ -845,6 +845,38 @@ contract OnChainLabTest is OnChainLabTestBase {
         assertFalse(result, "Unknown module type should return false");
     }
 
+    /// @notice isModuleInstalled returns true for the bound root validator on an initialized account.
+    function test_IsModuleInstalled_Validator_ReturnsTrueForRootValidator() public {
+        createOclAccount();
+
+        bool result =
+            OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_VALIDATOR, address(rootValidator), "");
+        assertTrue(result, "Bound root validator should be reported as installed");
+    }
+
+    /// @notice isModuleInstalled returns false for VALIDATOR queries on an uninitialized proxy,
+    ///         even when the module argument is address(0). Guards against the naive
+    ///         "address(0) == extracted-from-bytes21(0)" false positive.
+    function test_IsModuleInstalled_Validator_ReturnsFalseOnUninitializedAccount() public {
+        vm.prank(user1);
+        labNft.mint(user1);
+
+        address account = _createUninitializedAccount(0);
+
+        bool result = OnChainLab(payable(account)).isModuleInstalled(MODULE_TYPE_VALIDATOR, address(0), "");
+        assertFalse(result, "Uninitialized account must not report any validator as installed");
+    }
+
+    /// @notice isModuleInstalled returns false for VALIDATOR queries with an arbitrary module
+    ///         address that is not the bound root validator.
+    function test_IsModuleInstalled_Validator_ReturnsFalseForArbitraryAddress() public {
+        createOclAccount();
+        address notTheValidator = makeAddr("notTheValidator");
+
+        bool result = OnChainLab(payable(accountProxy)).isModuleInstalled(MODULE_TYPE_VALIDATOR, notTheValidator, "");
+        assertFalse(result, "Arbitrary address must not be reported as installed validator");
+    }
+
     /// @notice Calling initialize from non-factory address reverts
     function test_RevertWhen_Initialize_NonFactory() public {
         createOclAccount();
