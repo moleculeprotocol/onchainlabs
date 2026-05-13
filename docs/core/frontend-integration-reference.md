@@ -2,7 +2,7 @@
 
 Complete reference for all data accessible to a frontend from the OnChainLabs smart contract system. Covers direct getters, indexed events, multi-step data flows, and the deployed contract topology.
 
-**Date:** 2025-03-19
+**Date:** 2026-05-13
 
 ---
 
@@ -88,10 +88,11 @@ A frontend interacts with six deployed contract addresses. Understanding which c
 
 | Data | Contract | Function | Params | Returns |
 |------|----------|----------|--------|---------|
-| Current account owner | OnChainLab | `owner()` | — | `address` (queries NFT ownerOf) |
+| Current account owner | OnChainLab | `owner()` | — | `address` (queries NFT ownerOf; reverts `WrongChain` if invoked on a non-canonical chain — see Common Errors) |
 | Current authorized signer | OnChainLab | `signer()` | — | `address` (same as owner) |
 | Is address a valid signer? | OnChainLab | `isValidSigner(address, bytes)` | signer, context | `bytes4` magic value |
-| ERC-1271 signature validation | OnChainLab | `isValidSignature(bytes32, bytes)` | hash, signature | `bytes4` magic value |
+| ERC-1271 signature validation | OnChainLab | `isValidSignature(bytes32, bytes)` | hash, signature | `bytes4` — `0x1626ba7e` valid, `0xffffffff` invalid, `0x77390001` if ERC-7739 format detected but invalid (see signing flow below) |
+| EIP-712 domain separator | OnChainLab | `DOMAIN_SEPARATOR()` | — | `bytes32` (canonical separator encoding chainId + verifyingContract + name + version — used by off-chain signers for the ECDSA-fallback path of `isValidSignature`) |
 | NFT owner (direct) | LabNFT | `ownerOf(uint256)` | tokenId | `address` (ERC-721 standard) |
 | NFT balance | LabNFT | `balanceOf(address)` | owner | `uint256` (ERC-721 standard) |
 
@@ -149,8 +150,9 @@ Ownership changes are tracked via standard ERC-721 `Transfer(from, to, tokenId)`
 | Active DID string | DID Registry | `getActiveDid(bytes32, bytes32, bytes32)` | oclId, provider, subject | `string` |
 | Active DID hash | DID Registry | `activeDidHash(bytes32, bytes32, bytes32)` | oclId, provider, subject | `bytes32` (public mapping) |
 | Full DID record | DID Registry | `didRecord(bytes32, bytes32, bytes32, bytes32)` | oclId, provider, subject, didHash | `DidLinkRecord` struct |
+| Lineage version counter | DID Registry | `didVersionCounter(bytes32, bytes32, bytes32)` | oclId, provider, subject | `uint64` (monotonic, strictly increasing across the lineage; latest value matches the active record's `version`) |
 | Verifier for (provider, subject) | DID Registry | `verifier(bytes32, bytes32)` | provider, subject | `IDidVerifier` (public mapping) |
-| Was request ID consumed? | DID Registry | `usedRequestId(bytes32)` | requestId | `bool` (public mapping) |
+| Was request ID consumed? | DID Registry | `usedRequestId(bytes32, bytes32, bytes32, bytes32)` | oclId, provider, subject, requestId | `bool` (replay protection is scoped per `(oclId, provider, subject)` tuple — the same `requestId` can be reused across different tuples) |
 | Registry derivation config | DID Registry | `derivationConfig()` | — | `IOclDerivationConfig` |
 
 The `DidLinkRecord` struct returned by `didRecord()`:
@@ -158,7 +160,7 @@ The `DidLinkRecord` struct returned by `didRecord()`:
 {
   string did;              // The DID string
   bool active;             // Whether this DID is currently active
-  uint64 version;          // Monotonic version number
+  uint64 version;          // Unique version within this (oclId, provider, subject) lineage; strictly increasing per transition. Matches `didVersionCounter` at the time of this record's activation.
   uint64 updatedAt;        // Timestamp of last update
   VerificationTier tier;   // ONCHAIN_VERIFIED or CO_ATTESTED
   bytes32 proofHash;       // keccak256 of the proof bytes
@@ -202,8 +204,8 @@ The `DidLinkRecord` struct returned by `didRecord()`:
 
 | Data | Contract | Function | Params | Returns |
 |------|----------|----------|--------|---------|
-| Is module installed? | OnChainLab | `isModuleInstalled(uint256, address, bytes)` | moduleType, module, context | `bool` |
-| Executor install status | OnChainLab | `executorConfig(IExecutor)` | executor address | `ExecutorConfig { bool installed }` |
+| Is module installed? | OnChainLab | `isModuleInstalled(uint256, address, bytes)` | moduleType, module, context | `bool` (supports moduleType `1` (validator), `2` (executor), and `3` (fallback)) |
+| Executor install status | OnChainLab | `executorConfig(IExecutor)` | executor address | `ExecutorConfig { bool installed, address ownerAtInstall }` |
 | Fallback selector config | OnChainLab | `selectorConfig(bytes4)` | selector | `SelectorConfig { address module, CallType, CallerPolicy }` |
 | Supports module type? | OnChainLab | `supportsModule(uint256)` | moduleTypeId | `bool` |
 | Supports execution mode? | OnChainLab | `supportsExecutionMode(ExecMode)` | encoded mode | `bool` |
@@ -214,6 +216,8 @@ The `DidLinkRecord` struct returned by `didRecord()`:
 - `3` = Fallback
 
 **Note on checking fallback installation:** `isModuleInstalled(3, moduleAddr, selectorBytes)` requires passing the 4-byte selector as `additionalContext`. It returns true if that selector routes to the given module.
+
+**Note on executor owner-binding:** Each executor is installed with `ownerAtInstall` set to the account's owner at install time. If the bound NFT is later transferred, executor dispatch is automatically gated off until the new owner re-installs (or refreshes) the executor — `executorConfig(executor).ownerAtInstall` will not match `signer()`, so calls revert with `ExecutorOwnerMismatch`.
 
 ### Events for Indexing
 
@@ -295,15 +299,13 @@ The `AttestationRecord` struct returned by `getAttestation()`:
 
 ---
 
-## 7. Validation & Nonces
+## 7. Validation
 
 ### Direct Getters
 
 | Data | Contract | Function | Params | Returns |
 |------|----------|----------|--------|---------|
 | Root validator ID | OnChainLab | `rootValidator()` | — | `ValidationId` (bytes21) |
-| Current validator nonce | OnChainLab | `currentNonce()` | — | `uint32` |
-| Minimum valid nonce | OnChainLab | `validNonceFrom()` | — | `uint32` |
 | Validator initialized for account? | RootValidator | `isInitialized(address)` | smartAccount | `bool` |
 | Validator's stored account ref | RootValidator | `ecdsaValidatorStorage(address)` | account address | `EcdsaValidatorStorage { address payable onchainlab }` |
 
@@ -311,8 +313,6 @@ The `AttestationRecord` struct returned by `getAttestation()`:
 
 | Event | Contract | Indexed Fields | When Emitted |
 |-------|----------|---------------|--------------|
-| `RootValidatorUpdated(rootValidator)` | OnChainLab | — | Root validator set during initialization |
-| `NonceInvalidated(newNonce)` | OnChainLab | — | Nonce floor raised (invalidates older validators) |
 | `RootValidatorRegistered(onchainlab)` | RootValidator | onchainlab | Validator installed on an account |
 | `RootValidatorUnregistered(onchainlab)` | RootValidator | onchainlab | Validator removed from an account |
 
@@ -322,11 +322,6 @@ The `AttestationRecord` struct returned by `getAttestation()`:
 1. Call `account.rootValidator()` → `ValidationId` (encodes type + validator address)
 2. Extract the validator address from the lower 20 bytes
 3. Call `RootValidator(validatorAddr).isInitialized(accountAddress)` → `true` if active
-4. Call `account.validNonceFrom()` and `account.currentNonce()` to check nonce health
-
-**"Has account X had any security actions (nonce invalidations)?"**
-1. Index `NonceInvalidated` events on the account address
-2. Each event gives the new nonce floor — validators installed before this nonce are invalidated
 
 ---
 
@@ -386,17 +381,35 @@ The `AttestationRecord` struct returned by `getAttestation()`:
 | EntryPoint deposit info | EntryPoint | `getDepositInfo(address)` | account | `DepositInfo` struct |
 | EntryPoint balance | EntryPoint | `balanceOf(address)` | account | `uint256` |
 
+### User-Facing Write Functions
+
+All three are callable only by the account owner (signer) or the EntryPoint. They all revert with `NotInitialized` if the account has not yet been initialized.
+
+| Function | Contract | Params | Behavior |
+|----------|----------|--------|----------|
+| `withdraw(address to, uint256 amount)` | OnChainLab | recipient, wei amount | Sends ETH from the account's native balance to `to`. Emits `WithdrawExecuted(to, amount)`. |
+| `depositToEntryPoint()` (payable) | OnChainLab | — (value attached as `msg.value`) | Forwards `msg.value` into the EntryPoint as a deposit credit for this account. Emits `EntryPointDepositExecuted(amount)`. |
+| `withdrawFromEntryPoint(address payable to, uint256 amount)` | OnChainLab | recipient, wei amount | Pulls `amount` out of the account's EntryPoint deposit and sends it to `to`. Emits `EntryPointWithdrawExecuted(to, amount)`. |
+
 ### Events for Indexing
 
 | Event | Contract | Indexed Fields | When Emitted |
 |-------|----------|---------------|--------------|
-| `WithdrawExecuted(to, amount)` | OnChainLab | to | Account owner withdraws ETH via `withdraw()` |
+| `WithdrawExecuted(to, amount)` | OnChainLab | to | Account owner withdraws ETH from the account's native balance |
+| `EntryPointDepositExecuted(amount)` | OnChainLab | — | Account owner tops up the account's EntryPoint deposit |
+| `EntryPointWithdrawExecuted(to, amount)` | OnChainLab | to | Account owner pulls ETH from the account's EntryPoint deposit |
 
 ### Multi-Step Flows
 
 **"Show account's ETH balance and deposit"**
 1. Read native balance: `provider.getBalance(accountAddress)`
 2. Read EntryPoint deposit: `entryPoint.getDepositInfo(accountAddress)` → includes deposit amount, stake, unstake delay
+
+**"Show an account's full ETH outflow history"**
+1. Native withdrawals: index `WithdrawExecuted` on the account address
+2. EntryPoint deposits made by the account: index `EntryPointDepositExecuted` on the account address
+3. EntryPoint withdrawals to external recipients: index `EntryPointWithdrawExecuted` on the account address
+4. For deposit/balance reconciliation, combine these with EntryPoint's own `Deposited` / `Withdrawn` events filtered by `account == accountAddress`
 
 ---
 
@@ -440,8 +453,8 @@ Every event in the system, which contract emits it, and what frontend concern it
 | `FallbackSelectorInstalled` | OnChainLab | Selector-level module routing |
 | `FallbackSelectorUninstalled` | OnChainLab | Selector-level module routing |
 | `WithdrawExecuted` | OnChainLab | Account ETH outflow tracking |
-| `NonceInvalidated` | OnChainLab | Security action tracking |
-| `RootValidatorUpdated` | OnChainLab | Validator lifecycle |
+| `EntryPointDepositExecuted` | OnChainLab | Account EntryPoint deposit top-up |
+| `EntryPointWithdrawExecuted` | OnChainLab | Account EntryPoint deposit withdrawal |
 | `RegistryConfigured` | OnChainLab | Account initialization |
 | `TryExecuteUnsuccessful` | OnChainLab | Failed try-executions |
 | `ModuleUninstallResult` | OnChainLab | Module cleanup status |
@@ -460,6 +473,31 @@ Every event in the system, which contract emits it, and what frontend concern it
 | `MoleculeAttesterUpdated` | OdfCoAttestVerifier | Attester rotation |
 | `UserOperationEvent` | EntryPoint | Transaction history |
 | `AccountDeployed` | EntryPoint | Account deployment via AA |
+
+---
+
+## Common Errors
+
+User-facing reverts a frontend will encounter when calling account or NFT functions, with the conditions that trigger them and how to surface them in UI.
+
+| Error | Source | Triggered When | Frontend Handling |
+|-------|--------|---------------|-------------------|
+| `NotInitialized()` | OnChainLab | State-mutating function called on an account whose proxy exists but `initialize()` has not yet run. | Treat the account as "not deployed yet"; prompt the user (or your relayer) to call `factory.createAccount(tokenId)` first. |
+| `WrongChain(uint256 actual, uint256 expected)` | OnChainLab | `owner()`, `signer()`, signature validation, or any owner-gated function called on a chain that is not the NFT's canonical chain (the chain where the bound NFT lives). | Check `account.token()` → `chainId` and prompt the user to switch networks. The error itself carries both values for diagnostics. |
+| `DirectCallNotAllowed()` | OnChainLab | An installed executor or fallback module is invoked directly by an EOA / EntryPoint instead of being dispatched through the account's `execute*` / fallback path. | Always route module interactions through the account; never call the module address directly. |
+| `ExecutorOwnerMismatch()` | OnChainLab | An installed executor attempts to dispatch after the bound NFT has been transferred to a new owner (executor's `ownerAtInstall` no longer matches the current signer). | Surface as "executor needs to be re-installed by the new owner". The new owner must uninstall and reinstall (or refresh) the executor. |
+| `UnsupportedCallType()` | OnChainLab | A UserOperation or `execute` call specifies a `CallType` that the account does not support. | Validate `account.supportsExecutionMode(mode)` client-side before submitting. |
+| `TransferToBoundAccountForbidden(uint256 tokenId, address boundAccount)` | LabNFT | An ERC-721 transfer would deliver the NFT to its own token-bound account (which would orphan it). | Block the transfer in the UI before submission; the bound account address is computable from `factory.accountOfToken(tokenId)`. |
+
+**ERC-1271 signature validation return values:**
+
+`isValidSignature(bytes32, bytes)` does not revert on bad signatures — it returns a magic value instead. The values to check for:
+
+| Return value | Meaning |
+|--------------|---------|
+| `0x1626ba7e` | Valid signature (ERC-1271 standard `MAGICVALUE`) |
+| `0xffffffff` | Invalid signature |
+| `0x77390001` | The signature parsed as ERC-7739 nested format but failed nested-domain validation — treat as invalid |
 
 ---
 

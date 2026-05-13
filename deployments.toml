@@ -137,17 +137,17 @@ derivation_config_owner = "0x8B4CC629419161913ebd1987914B23fc722c020E"  # [Molec
 odf_kamu_attester = "0x4F28C344853CAc9dD6C397404c2D3d17A4cC3AED"   # [Kamu] Signs ECDSA co-attestations
 
 # ---------------------------------------------------------------------------
-# Deployed contracts (were 0x0 — script deployed fresh).
+# Deployed contracts (post-audit v0.1.0 fresh deploy).
 # ---------------------------------------------------------------------------
-erc7484_registry = "0xe20BE879fC1c9Ae82B28e421115d79B595eAe2d9"
-lab_nft = "0xfE1Deaa8Ca7D27d7596edbDB549AA3C427010c55"
-root_validator = "0x53F882182379F870d5Ff18E339d62cD6a79a66f0"
+erc7484_registry = "0x1Ab5Ba4300613F7346835b2BE7E2D10Ce6125eF5"
+lab_nft = "0x13Ff210695fdb54A7F928ECcc28BC3486c05BB28"
+root_validator = "0xb31d39ECc0cb26478E258C8f7e9C906115f494f6"
 
 # ---------------------------------------------------------------------------
 # Script-managed — written after successful Base Sepolia deploy.
 # ---------------------------------------------------------------------------
-factory = "0xeFDa69c3722b7822E6c4CDa714d5Ee9091680ebA"
-implementation = "0x226A29eC690652D1537d22b093538ABE42867B53"
-router = "0xfDD8bd892990dD162a4b7780EdB27E8D55cECd7B"
-beacon = "0xc094A37BDA297EC0415466EFbEef31C503F026Ff"
+factory = "0xd629FE2310b4309a212495F10A47f8436dcEfD90"
+implementation = "0x0e079fE48675f45a4FA79A771C31E163E8059B00"
+router = "0x0c413cbD4dd3515760bFecd81aA93201011DC2E7"
+beacon = "0xDc6F135D582Ca13D2fD46bEFaA491ddC8de429a3"
 deployer = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
