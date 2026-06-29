@@ -1,0 +1,40 @@
+# ==============================================================================
+# safe-multisig-owners.toml — owner set for the OnChainLabs governance multisigs
+#
+# Read ONLY by script/Lab/DeployParitySafes_v0.1.0.s.sol via raw stdToml.
+#
+# WHY A SEPARATE FILE (not deployments.toml):
+#   deployments.toml is parsed by forge-std `StdConfig`, which treats EVERY top-level
+#   table as a chain alias and reverts on a non-chain name (e.g. `safe`). Putting these
+#   owners there would break DeployOnChainLab. This file is never routed through StdConfig.
+#
+# CROSS-CHAIN PARITY — READ BEFORE EDITING:
+#   The Safe address is derived from keccak256(setup(owners, threshold, ...)). Therefore:
+#     * The owner list, its ORDER, and the threshold are all baked into the address.
+#     * This file is the SINGLE source of truth — the SAME file must be used to deploy on
+#       every chain (Base, Ethereum, …). Do NOT keep per-chain copies.
+#     * Once deployed on any chain, DO NOT reorder/edit this list to "match" a later owner
+#       rotation — replication to a new chain always replays THIS original owner set; rotate
+#       owners per-chain afterwards via the Safe's own addOwner/removeOwner/swapOwner txs.
+#   Thresholds and saltNonces are pinned as constants in DeployParitySafes (G1: 3-of-5,
+#   saltNonce 1; G2: 2-of-3, saltNonce 2) so they cannot drift between chains.
+# ==============================================================================
+
+[safe]
+# G1 "Upgrade Authority" — 5 owners, threshold 3-of-5 (beacon owner + UUPS upgrader).
+# Final owners, canonical order — reuse this EXACT order on every chain:
+g1_owners = [
+    "0xab95E8fAd782D939B30E16a879fF2B66CCaA9Ad1",
+    "0x2753f942FA802fA2c4F71929bE7a29438b9d1e92",
+    "0x2d0CA9CD2aDFb0f4eb330927CC44A1f0F12E7F83",
+    "0x15926D9b9383cB34F76f5B6fB793Ec545127af34",
+    "0x83eaEA003b1e7C47ccD577fC3b801De1c6D1E90e",
+]
+
+# G2 "Ops Admin" — 3 owners, threshold 2-of-3 (rotates attesters, sends attestation txs).
+# Final owners, canonical order — reuse this EXACT order on every chain:
+g2_owners = [
+    "0xab95E8fAd782D939B30E16a879fF2B66CCaA9Ad1",
+    "0x2753f942FA802fA2c4F71929bE7a29438b9d1e92",
+    "0x2d0CA9CD2aDFb0f4eb330927CC44A1f0F12E7F83",
+]

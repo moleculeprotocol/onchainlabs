@@ -6,6 +6,8 @@ out/
 !deployments/out/
 deployments/out/*
 !deployments/out/deployments.generated.json
+# Allow the canonical Safe multisig deployment record (timestamped copies stay ignored).
+!deployments/out/safe-parity.generated.json
 
 # Broadcast logs — chain/run-specific, not useful to version control.
 # The canonical deployment record is deployments/out/deployments.generated.json.

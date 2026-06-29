@@ -14,8 +14,9 @@ forge script script/Lab/DeployOnChainLab_v0.1.0.s.sol:Deploy \
 */
 // Add --broadcast to broadcast the txs
 //
-// Required env vars:
-// - TESTNET_PRIVATE_KEY
+// Required env vars (deployer key — pays gas only, holds no on-chain privilege post-deploy):
+// - MAINNET_PRIVATE_KEY  (production chains, e.g. Base mainnet 8453)
+// - TESTNET_PRIVATE_KEY  (known testnets: Sepolia 11155111, Base Sepolia 84532)
 //
 // Optional env vars:
 // - DEPLOY_STAGE: all | deploy | wire_derivation_config | wire_lab_nft | wire_factory | wire_did_registry
@@ -78,7 +79,10 @@ contract Deploy is Script, Config {
         // RESOLVE CONFIGURATION
         // =====================================================================
 
-        uint256 deployerKey = vm.envUint("TESTNET_PRIVATE_KEY");
+        // Production chains use MAINNET_PRIVATE_KEY; known testnets use TESTNET_PRIVATE_KEY.
+        uint256 deployerKey = (block.chainid == 11155111 || block.chainid == 84532)
+            ? vm.envUint("TESTNET_PRIVATE_KEY")
+            : vm.envUint("MAINNET_PRIVATE_KEY");
         address deployer = vm.addr(deployerKey);
         Stage stage = _resolveStage();
         ExecutionMode mode = _resolveExecutionMode();
