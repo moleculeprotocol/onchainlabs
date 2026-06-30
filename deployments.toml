@@ -151,3 +151,61 @@ implementation = "0x0e079fE48675f45a4FA79A771C31E163E8059B00"
 router = "0x0c413cbD4dd3515760bFecd81aA93201011DC2E7"
 beacon = "0xDc6F135D582Ca13D2fD46bEFaA491ddC8de429a3"
 deployer = "0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8"
+
+# ==============================================================================
+# BASE MAINNET (Chain ID: 8453) — PRODUCTION
+#
+# Roles are PRODUCTION holders, deliberately DIFFERENT from [sepolia]/[84532].
+# G1/G2 are Gnosis Safe v1.4.1 multisigs deployed at identical
+# addresses on every chain. Every value is baked into CREATE2 init code and MUST be
+# byte-identical on every mainnet chain. Do NOT change any value independently.
+# ==============================================================================
+
+[8453] # base_mainnet
+endpoint_url = "${BASE_MAINNET_RPC}"
+
+[8453.address]
+
+# ---------------------------------------------------------------------------
+# External protocol singletons [External]
+# ---------------------------------------------------------------------------
+entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"         # [External] ERC-4337 EntryPoint v0.8 singleton
+erc6551_registry = "0x000000006551c19487814612e58FE06813775758"    # [External] ERC-6551 Registry singleton
+
+# ---------------------------------------------------------------------------
+# Molecule-controlled — ongoing operational roles
+# ---------------------------------------------------------------------------
+beacon_owner = "0x80aCcBEA9aA2977C6239cdE4aad366E30bD71fFc"                     # [Molecule] G1 Safe (3-of-5) — owns OnChainLabBeacon
+molecule_registry_attestor = "0xC01df1290FfE2E285C7dc5fdA5F6aC58eF8084E2"        # [Molecule] G2 Safe (2-of-3) — trusted ERC-7484 attestor
+molecule_ocl_did_registry_admin = "0x80aCcBEA9aA2977C6239cdE4aad366E30bD71fFc"   # [Molecule] G1 Safe — DEFAULT_ADMIN + UPGRADER on MoleculeOclDidRegistry
+molecule_ocl_did_registry_relayer = "0x5b7862a5289C235801b95C07909300BcFd134335" # [Molecule] TEMP EOA — initial RELAYER_ROLE; → Alchemy smart account post-deploy
+odf_co_attest_verifier_admin = "0xC01df1290FfE2E285C7dc5fdA5F6aC58eF8084E2"      # [Molecule] G2 Safe — DEFAULT_ADMIN on OdfCoAttestVerifier
+odf_molecule_attester = "0x326318b5D15C6d49D5a6b272193fA76858300CA8"             # [Molecule] M-att EOA (KMS) — signs EIP-712 co-attestations
+
+# ---------------------------------------------------------------------------
+# Molecule-controlled — CREATE2 deterministic deployment params
+# ---------------------------------------------------------------------------
+lab_nft_admin = "0x80aCcBEA9aA2977C6239cdE4aad366E30bD71fFc"           # [Molecule] G1 Safe — DEFAULT_ADMIN + UPGRADER on LabNFT
+factory_configurator = "0xefC744549415827a8BE0E06940a3B572238e751c"     # [Molecule] [Ephemeral] O1 EOA — calls setDerivationConfig() once
+derivation_config_owner = "0xefC744549415827a8BE0E06940a3B572238e751c"  # [Molecule] [Ephemeral] O1 EOA — calls setFactory() once
+
+# ---------------------------------------------------------------------------
+# Kamu-controlled
+# ---------------------------------------------------------------------------
+odf_kamu_attester = "0x6Dd613056Def68cc1dbde369b62Be9FbBeE742a2"   # [Kamu] PLACEHOLDER — swap to real Kamu post-deploy via setKamuAttester
+
+# ---------------------------------------------------------------------------
+# Optional (0x0 → script deploys fresh).
+# ---------------------------------------------------------------------------
+erc7484_registry = "0x0000000000000000000000000000000000000000"
+lab_nft = "0x0000000000000000000000000000000000000000"
+root_validator = "0x0000000000000000000000000000000000000000"
+
+# ---------------------------------------------------------------------------
+# Script-managed — written after successful Base mainnet deploy.
+# ---------------------------------------------------------------------------
+factory = "0x0000000000000000000000000000000000000000"
+implementation = "0x0000000000000000000000000000000000000000"
+router = "0x0000000000000000000000000000000000000000"
+beacon = "0x0000000000000000000000000000000000000000"
+deployer = "0x0000000000000000000000000000000000000000"

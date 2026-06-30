@@ -1,0 +1,28 @@
+{
+  "chain_id": 8453,
+  "deployed_at": 1782747495,
+  "deployer": "0x9665804FDF68a3821963c345743288Ef52A79110",
+  "factory": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+  "fallback_handler": "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99",
+  "g1_address": "0x80aCcBEA9aA2977C6239cdE4aad366E30bD71fFc",
+  "g1_initializer_hash": "0xe9ddb3a13b10b0475906cbed7471b0a4133131dc62c37bdf6755c3acfc01ca0a",
+  "g1_owners": [
+    "0xab95E8fAd782D939B30E16a879fF2B66CCaA9Ad1",
+    "0x2753f942FA802fA2c4F71929bE7a29438b9d1e92",
+    "0x2d0CA9CD2aDFb0f4eb330927CC44A1f0F12E7F83",
+    "0x15926D9b9383cB34F76f5B6fB793Ec545127af34",
+    "0x83eaEA003b1e7C47ccD577fC3b801De1c6D1E90e"
+  ],
+  "g1_salt_nonce": 1,
+  "g1_threshold": 3,
+  "g2_address": "0xC01df1290FfE2E285C7dc5fdA5F6aC58eF8084E2",
+  "g2_initializer_hash": "0xe19bb26b62b97cb963d23a10434a82374dbb3a31a8f8a8b62731d6aa579f0429",
+  "g2_owners": [
+    "0xab95E8fAd782D939B30E16a879fF2B66CCaA9Ad1",
+    "0x2753f942FA802fA2c4F71929bE7a29438b9d1e92",
+    "0x2d0CA9CD2aDFb0f4eb330927CC44A1f0F12E7F83"
+  ],
+  "g2_salt_nonce": 2,
+  "g2_threshold": 2,
+  "singleton": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762"
+}
