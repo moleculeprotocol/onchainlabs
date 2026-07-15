@@ -33,7 +33,7 @@ endpoint_url = "${SEPOLIA_RPC}"
 # External protocol singletons [External]
 # These are canonical immutable contracts that must already exist on-chain.
 # ---------------------------------------------------------------------------
-entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"         # [External] ERC-4337 EntryPoint v0.7 singleton
+entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"         # [External] ERC-4337 EntryPoint v0.8 singleton
 erc6551_registry = "0x000000006551c19487814612e58FE06813775758"    # [External] ERC-6551 Registry singleton (MUST be deployed)
 
 # ---------------------------------------------------------------------------
@@ -111,7 +111,7 @@ endpoint_url = "${BASE_SEPOLIA_RPC}"
 # ---------------------------------------------------------------------------
 # External protocol singletons [External]
 # ---------------------------------------------------------------------------
-entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"         # [External] ERC-4337 EntryPoint v0.7 singleton
+entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"         # [External] ERC-4337 EntryPoint v0.8 singleton
 erc6551_registry = "0x000000006551c19487814612e58FE06813775758"    # [External] ERC-6551 Registry singleton (MUST be deployed)
 
 # ---------------------------------------------------------------------------
