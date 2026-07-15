@@ -1,6 +1,6 @@
 # OnChainLab
 
-A modular, NFT-bound smart account system for the [Molecule](https://molecule.to) protocol. OnChainLab combines token-bound accounts, account abstraction, and modular execution into a unified identity and account layer designed for cross-chain deterministic deployment.
+A modular, NFT-bound smart account system for the [Molecule](https://molecule.xyz) protocol. OnChainLab combines token-bound accounts, account abstraction, and modular execution into a unified identity and account layer designed for cross-chain deterministic deployment.
 
 | Standard | Role |
 |----------|------|
@@ -21,6 +21,7 @@ A modular, NFT-bound smart account system for the [Molecule](https://molecule.to
 - [Deployment](#deployment)
 - [DID Registry](#did-registry)
 - [Security Model](#security-model)
+- [Audits](#audits)
 
 ## Architecture
 
@@ -216,7 +217,7 @@ src/
 
 test/
 ├── base/                          OnChainLabTestSetup, OnChainLabTestBase
-├── mock/                          11 mock contracts
+├── mock/                          Mock contracts
 ├── fuzz/                          Property-based fuzz tests (*.fuzz.t.sol)
 ├── invariant/                     Stateful invariant tests (*.invariant.t.sol)
 ├── integration/                   End-to-end flow tests
@@ -226,13 +227,15 @@ test/
 script/
 ├── Lab/
 │   ├── DeployOnChainLab_v0.1.0.s.sol       Full-stack deterministic deployment
+│   ├── DeployParitySafes_v0.1.0.s.sol      Cross-chain-parity governance Safes (G1/G2)
 │   └── MintAndCreateAccount_v0.0.1.s.sol   Post-deploy mint + account creation
 ├── identity/
 │   ├── DeployMoleculeOclDidRegistry.s.sol  Standalone DID registry deployment
 │   └── LinkDid_v0.0.1.s.sol               Link ODF DIDs to an OCL account
 ├── GenerateDeterminismManifest.s.sol       Pre-deploy address computation
 └── lib/
-    └── Create2DeployLib.sol                Shared CREATE2 deployment library
+    ├── Create2DeployLib.sol                Shared CREATE2 deployment library
+    └── SafeParityLib.sol                   Safe v1.4.1 deterministic address derivation
 
 docs/                              Architecture docs, runbooks, integration guides
 deployments/                       Per-chain config (deployments.toml) and output JSON
@@ -269,7 +272,7 @@ forge lint
 
 ## Testing
 
-The test suite includes unit, fuzz, invariant, and integration tests across 18 test files (~5,800 lines) with 11 mock contracts.
+The test suite includes unit, fuzz, invariant, and integration tests across 28 test files and 18 mock contracts.
 
 ### Run Tests
 
@@ -332,6 +335,15 @@ All contracts are deployed via CREATE2 for cross-chain address determinism. The 
 
 **Script:** `script/Lab/DeployOnChainLab_v0.1.0.s.sol`
 
+### Live Deployments
+
+| Chain | Version | Record |
+|-------|---------|--------|
+| Base mainnet (8453) | v0.1.0 | [`deployments/base-mainnet-v0.1.0.md`](deployments/base-mainnet-v0.1.0.md) |
+| Base Sepolia (84532) | v0.1.0 | [`deployments/base-sepolia-v0.1.0.md`](deployments/base-sepolia-v0.1.0.md) |
+
+Contracts are CREATE2-deployed for cross-chain address determinism and verified on Basescan. See the record files for the full address set, governance multisigs, and role mappings.
+
 ### Deployed Contracts (in order)
 
 1. `ERC7484Registry` — module attestation registry
@@ -382,7 +394,7 @@ The system requires a set of privileged accounts (EOAs or multisigs) controlled 
 
 | Key | Controller | Purpose |
 |-----|-----------|---------|
-| `entry_point` | External | ERC-4337 EntryPoint v0.7 singleton |
+| `entry_point` | External | ERC-4337 EntryPoint v0.8 singleton (`0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108`) |
 | `erc6551_registry` | External | ERC-6551 Registry singleton |
 
 **Molecule-controlled — ongoing operational roles:**
@@ -540,6 +552,16 @@ cast call <account-address> "signer()(address)" --rpc-url $SEPOLIA_RPC
 # Returns the NFT owner (non-zero). The router address returns zero.
 ```
 
+## Audits
+
+OnChainLab has been audited by [Cyfrin](https://www.cyfrin.io/). Reports live in [`audits/`](audits/).
+
+| Date | Auditor | Report | Scope |
+|------|---------|--------|-------|
+| 2026-05-12 | Cyfrin | [v2.0 report (PDF)](audits/2026-05-12-cyfrin-molecule-onchainlab-v2.0.pdf) | `src/` — fixes merged at tag `audit-2026-04-cyfrin-fixes-merged` (`ca9817e`) |
+
+The **v0.1.0** contracts deployed on Base mainnet were built from this audited code (`src/` unchanged since the tag). See [`audits/README.md`](audits/README.md) for detail.
+
 ## Dependencies
 
 | Package | Version | Purpose |
@@ -561,6 +583,11 @@ Managed with [Soldeer](https://soldeer.xyz). Do not use git submodules.
 | IR pipeline | `via_ir = true` |
 | Formatter | `forge fmt` (4-space indent, 120-char lines) |
 | Linter | `forge lint` |
+
+## Links
+
+- **Website:** [molecule.xyz](https://molecule.xyz)
+- **X / Twitter:** [@Molecule_sci](https://x.com/Molecule_sci)
 
 ## License
 
