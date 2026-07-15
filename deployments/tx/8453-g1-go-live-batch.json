@@ -1,0 +1,33 @@
+{
+  "version": "1.0",
+  "chainId": "8453",
+  "createdAt": 1783088394000,
+  "meta": {
+    "name": "OCL v0.1.0 go-live — G1 (Upgrade Authority)",
+    "description": "1) rotate relayer temp->Alchemy; 2) set prod base URI; 3) set mint fee to 0",
+    "txBuilderVersion": "1.16.5"
+  },
+  "transactions": [
+    {
+      "to": "0x6cd3Cf3c34a18Bf48F90590c3a57708F175b2eE3",
+      "value": "0",
+      "data": "0x69d775a40000000000000000000000005b7862a5289c235801b95c07909300bcfd134335000000000000000000000000ba37cfcd624f23a59476c090cbef11129e0ee330",
+      "contractMethod": null,
+      "contractInputsValues": null
+    },
+    {
+      "to": "0x9F96027eeAFb9ad5F2b5d7043B36Ee96B2EeBE92",
+      "value": "0",
+      "data": "0x55f804b30000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000003468747470733a2f2f70726f64756374696f6e2e6170692e6d6f6c6563756c652e78797a2f6d657461646174612f6c61626e66742f000000000000000000000000",
+      "contractMethod": null,
+      "contractInputsValues": null
+    },
+    {
+      "to": "0x9F96027eeAFb9ad5F2b5d7043B36Ee96B2EeBE92",
+      "value": "0",
+      "data": "0xeddd0d9c0000000000000000000000000000000000000000000000000000000000000000",
+      "contractMethod": null,
+      "contractInputsValues": null
+    }
+  ]
+}

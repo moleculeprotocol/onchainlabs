@@ -45,7 +45,7 @@ All addresses match the pre-computed expected (CREATE2 deterministic) addresses 
 | `didRegistryAdmin` | `0xc60B3c17e6b7008Ba4121097A0F789fcB0377eD1` |
 | `didRegistryRelayer` | `0x44a1aA4D42d2b44948dCeAddb3ecee2Cce7a64Af` |
 | `didVerifierAdmin` | `0x67d1a4d3E7Ab9857739EEd6b61A8f1f8b8E74dc8` |
-| `kamuAttester` | `0x4F28C344853CAc9dD6C397404c2D3d17A4cC3AED` |
+| `kamuAttester` | `0x4F28C344853CAc9dD6C397404c2D3d17A4cC3AED` (deploy-time) — **rotated post-deploy → `0xcb687F3f6Ae1fF2E65CfA6423c533E0Fc82FB356` (temp) → `0x3b124Cf4793b2e689587e66eFF055040f6F469B0`** (current live value, set via `setKamuAttester` 2026-07; real Kamu-held attester, same value queued for Base mainnet; this is the key that must match Kamu co-attestation signatures) |
 | `moleculeAttester` | `0x5313923aD84C07D572cf2C3ac4F52a893C2e4a4F` |
 
 ## Transactions (in execution order)

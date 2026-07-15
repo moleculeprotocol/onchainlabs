@@ -1,0 +1,19 @@
+{
+  "version": "1.0",
+  "chainId": "8453",
+  "createdAt": 1783088394000,
+  "meta": {
+    "name": "OCL v0.1.0 go-live — G2 (Ops Admin)",
+    "description": "swap Kamu attester placeholder -> real 0x3b12..69B0",
+    "txBuilderVersion": "1.16.5"
+  },
+  "transactions": [
+    {
+      "to": "0x5a7a22bbad7B8B3c91EdB7FC2Af2DE5de9060D8B",
+      "value": "0",
+      "data": "0xa86d61180000000000000000000000003b124cf4793b2e689587e66eff055040f6f469b0",
+      "contractMethod": null,
+      "contractInputsValues": null
+    }
+  ]
+}

@@ -77,7 +77,7 @@ derivation_config_owner = "0x8B4CC629419161913ebd1987914B23fc722c020E"  # [Molec
 # Kamu-controlled
 # ---------------------------------------------------------------------------
 # NOTE: odf_kamu_attester and odf_molecule_attester MUST BE DIFFERENT addresses.
-odf_kamu_attester = "0x4F28C344853CAc9dD6C397404c2D3d17A4cC3AED"   # [Kamu] Signs ECDSA co-attestations — NOTE: .env key = ODF_KAMU_ATTESTER_PRIVATE_KEY — MUST differ from odf_molecule_attester
+odf_kamu_attester = "0x3b124Cf4793b2e689587e66eFF055040f6F469B0"   # [Kamu] Signs ECDSA co-attestations — MUST differ from odf_molecule_attester — real Kamu-held attester (was 0xcb687F3…B356 temp key = .env ODF_KAMU_ATTESTER_PRIVATE_KEY, before that 0x4F28C34…3AED; kept byte-identical to [84532])
 
 # ---------------------------------------------------------------------------
 # Optional deployments (set to 0x0 to have the script deploy fresh).
@@ -134,7 +134,7 @@ derivation_config_owner = "0x8B4CC629419161913ebd1987914B23fc722c020E"  # [Molec
 # ---------------------------------------------------------------------------
 # Kamu-controlled
 # ---------------------------------------------------------------------------
-odf_kamu_attester = "0x4F28C344853CAc9dD6C397404c2D3d17A4cC3AED"   # [Kamu] Signs ECDSA co-attestations
+odf_kamu_attester = "0x3b124Cf4793b2e689587e66eFF055040f6F469B0"   # [Kamu] Signs ECDSA co-attestations — LIVE (matches on-chain OdfCoAttestVerifier; rotated 0x4F28C34…3AED → 0xcb687F3…B356 temp key → this via setKamuAttester on 2026-07). Real Kamu-held attester, same value queued for [8453]. NB: baked into CREATE2 initcode — a fresh redeploy with this value yields a NEW verifier address.
 
 # ---------------------------------------------------------------------------
 # Deployed contracts (post-audit v0.1.0 fresh deploy).
@@ -195,17 +195,17 @@ derivation_config_owner = "0xefC744549415827a8BE0E06940a3B572238e751c"  # [Molec
 odf_kamu_attester = "0x6Dd613056Def68cc1dbde369b62Be9FbBeE742a2"   # [Kamu] PLACEHOLDER — swap to real Kamu post-deploy via setKamuAttester
 
 # ---------------------------------------------------------------------------
-# Optional (0x0 → script deploys fresh).
+# Deployed contracts (deployed fresh by the script — see deployments/base-mainnet-v0.1.0.md).
 # ---------------------------------------------------------------------------
-erc7484_registry = "0x0000000000000000000000000000000000000000"
-lab_nft = "0x0000000000000000000000000000000000000000"
-root_validator = "0x0000000000000000000000000000000000000000"
+erc7484_registry = "0x1Ab5Ba4300613F7346835b2BE7E2D10Ce6125eF5"
+lab_nft = "0x9F96027eeAFb9ad5F2b5d7043B36Ee96B2EeBE92"
+root_validator = "0xb31d39ECc0cb26478E258C8f7e9C906115f494f6"
 
 # ---------------------------------------------------------------------------
-# Script-managed — written after successful Base mainnet deploy.
+# Script-managed — written after the successful Base mainnet deploy.
 # ---------------------------------------------------------------------------
-factory = "0x0000000000000000000000000000000000000000"
-implementation = "0x0000000000000000000000000000000000000000"
-router = "0x0000000000000000000000000000000000000000"
-beacon = "0x0000000000000000000000000000000000000000"
-deployer = "0x0000000000000000000000000000000000000000"
+factory = "0xECdF4f05384056507485C90aeAb0a83268760D6E"
+implementation = "0x92EC7636Dc0994a1c686025362a5B98bb142fA01"
+router = "0x1e3787bC9B2E6D7763de1DcCF10E9d062f3b43bF"
+beacon = "0x45C763FD90bB835952856bEA6D7DBdc685f68cBc"
+deployer = "0x9665804FDF68a3821963c345743288Ef52A79110"
