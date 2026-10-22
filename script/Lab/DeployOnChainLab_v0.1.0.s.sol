@@ -22,6 +22,11 @@ forge script script/Lab/DeployOnChainLab_v0.1.0.s.sol:Deploy \
 // - DEPLOY_STAGE: all | deploy | wire_derivation_config | wire_lab_nft | wire_factory | wire_did_registry
 //                 (default: all)
 // - EXECUTION_MODE: broadcast | calldata (default: broadcast)
+// - DEPLOY_CONFIG_PATH: role-to-address TOML (default: ./deployments.toml). Set to ./deployments.sandbox.toml
+//                       for the separate sandbox set.
+// - DEPLOY_OUTPUT_PATH: where the deployment JSON is written (default: ./deployments/out/deployments.generated.json,
+//                       the canonical record). REQUIRED whenever DEPLOY_CONFIG_PATH is set, so a non-default
+//                       config can never overwrite the canonical record. Must end in ".json".
 //
 // Required role-specific signer keys for wiring (broadcast mode only):
 // - DERIVATION_CONFIG_OWNER_PRIVATE_KEY
@@ -72,8 +77,13 @@ contract Deploy is Script, Config {
         CalldataOnly
     }
 
+    string internal constant DEFAULT_CONFIG_PATH = "./deployments.toml";
+    string internal constant DEFAULT_OUTPUT_PATH = "./deployments/out/deployments.generated.json";
+
     function run() public {
-        _loadConfig("./deployments.toml", false);
+        _loadConfig(_configPath(), false);
+        console2.log("Config path:  ", _configPath());
+        console2.log("Output path:  ", _outputPath());
 
         // =====================================================================
         // RESOLVE CONFIGURATION
@@ -252,16 +262,53 @@ contract Deploy is Script, Config {
         console2.log("=========================");
 
         // Persist deployment output to JSON.
-        _writeDeploymentJson("./deployments/out/deployments.generated.json", deployer, params, result);
-
-        string memory timestampedPath =
-            string(abi.encodePacked("./deployments/out/deployments.generated.", vm.toString(block.timestamp), ".json"));
-        _writeDeploymentJson(timestampedPath, deployer, params, result);
+        _persistDeployment(deployer, params, result);
     }
 
     // =====================================================================
     // MODE & STAGE RESOLUTION
     // =====================================================================
+
+    function _configPath() internal view returns (string memory) {
+        return vm.envOr("DEPLOY_CONFIG_PATH", DEFAULT_CONFIG_PATH);
+    }
+
+    /// @dev Writes the canonical output file plus a timestamped copy next to it ("<stem>.<timestamp>.json").
+    function _persistDeployment(
+        address deployer,
+        Create2DeployLib.DeployParams memory params,
+        Create2DeployLib.DeployResult memory result
+    ) internal {
+        string memory outputPath = _outputPath();
+        _writeDeploymentJson(outputPath, deployer, params, result);
+
+        bytes memory outputBytes = bytes(outputPath);
+        bytes memory stem = new bytes(outputBytes.length - 5);
+        for (uint256 i = 0; i < stem.length; i++) {
+            stem[i] = outputBytes[i];
+        }
+        _writeDeploymentJson(
+            string(abi.encodePacked(stem, ".", vm.toString(block.timestamp), ".json")), deployer, params, result
+        );
+    }
+
+    /// @dev A non-default config must name its own output file, so it can never overwrite the canonical record.
+    function _outputPath() internal view returns (string memory outputPath) {
+        string memory configPath = _configPath();
+        outputPath = vm.envOr("DEPLOY_OUTPUT_PATH", DEFAULT_OUTPUT_PATH);
+        bytes memory out = bytes(outputPath);
+        require(
+            out.length > 5 && out[out.length - 5] == "." && out[out.length - 4] == "j" && out[out.length - 3] == "s"
+                && out[out.length - 2] == "o" && out[out.length - 1] == "n",
+            "DEPLOY_OUTPUT_PATH must end in .json"
+        );
+        if (keccak256(bytes(configPath)) != keccak256(bytes(DEFAULT_CONFIG_PATH))) {
+            require(
+                keccak256(out) != keccak256(bytes(DEFAULT_OUTPUT_PATH)),
+                "DEPLOY_OUTPUT_PATH must differ from the canonical record when DEPLOY_CONFIG_PATH is set"
+            );
+        }
+    }
 
     function _resolveStage() internal view returns (Stage) {
         string memory stage;
