@@ -3,6 +3,7 @@ src = "src"
 out = "out"
 libs = ["dependencies"]
 solc_version="0.8.33"
+evm_version = "prague" # Pinned: live staging/prod bytecode and determinism-manifest.json were built with prague; forge nightlies default to osaka, which changes the CBOR metadata hash and therefore every CREATE2 address
 optimizer = true
 optimizer_runs = 200
 via_ir = true
