@@ -10,12 +10,9 @@
 # re-point staging's live DID registry. Select this file explicitly (see runbook
 # docs/IP-3332-sandbox-deployment-runbook.md, unit 1).
 #
-# Private keys live in .env (never committed). Only the deployer (TESTNET_PRIVATE_KEY),
-# SBX-OPS roles (DERIVATION_CONFIG_OWNER_PRIVATE_KEY, FACTORY_CONFIGURATOR_PRIVATE_KEY)
-# have keys; admin roles are Safes and are wired through Safe batches.
+# Private keys live in .env (never committed). Only the deployer EOA has a key and holds the
+# two single-use wiring roles; admin roles are Safes and are wired through Safe batches.
 #
-# Entries marked FILL are the zero address on purpose: the deploy script's non-zero
-# validation reverts until they are replaced with the real addresses.
 # ==============================================================================
 
 [84532]
@@ -45,20 +42,24 @@ molecule_registry_attestor = "0x84312EE7538CeF68112b2CE07Fb298e436729fa3" # [Mol
 odf_co_attest_verifier_admin = "0x84312EE7538CeF68112b2CE07Fb298e436729fa3" # [Molecule] OPS Safe — DEFAULT_ADMIN on OdfCoAttestVerifier
 
 # ---------------------------------------------------------------------------
-# Single-use deployment-wiring EOA (SBX-OPS) — .env: DERIVATION_CONFIG_OWNER_PRIVATE_KEY,
-# FACTORY_CONFIGURATOR_PRIVATE_KEY (both must produce this address)
+# Single-use deployment-wiring roles. Both are held by the deployer EOA (the address of
+# TESTNET_PRIVATE_KEY); .env DERIVATION_CONFIG_OWNER_PRIVATE_KEY and
+# FACTORY_CONFIGURATOR_PRIVATE_KEY must be set to that same key (the script checks each
+# signer against the address below). Staging's own configurator/owner keys are not available.
 # ---------------------------------------------------------------------------
-factory_configurator = "0x0000000000000000000000000000000000000000" # FILL: SBX-OPS EOA
-derivation_config_owner = "0x0000000000000000000000000000000000000000" # FILL: SBX-OPS EOA (same address as factory_configurator)
+factory_configurator = "0x25549a401f9C04c51d13202f6C87A2c244325A5C" # [Molecule] [Ephemeral] Calls setDerivationConfig() once
+derivation_config_owner = "0x25549a401f9C04c51d13202f6C87A2c244325A5C" # [Molecule] [Ephemeral] Calls setFactory() once
 
 # ---------------------------------------------------------------------------
-# Relayer — temporary EOA (SBX-RELAYER-TMP); rotated to the relayer smart account
-# in the go-live batch (runbook unit 5), after which this EOA holds no role.
+# Relayer — the Alchemy Modular Account V2 smart account, baked in directly (no temp EOA,
+# no setRelayer rotation). Counterfactual: deployed by its first sponsored UserOp.
+# Owner = KMS alias/alchemy-relayer-owner-sandbox (0x2b14FD02F16B3DA2acfa50C83c98E7A157b90EFe).
+# Derived with desci-infra scripts/derive-alchemy-smart-account-address.ts (CHAIN=sepolia-base).
 # ---------------------------------------------------------------------------
-molecule_ocl_did_registry_relayer = "0x0000000000000000000000000000000000000000" # FILL: SBX-RELAYER-TMP EOA
+molecule_ocl_did_registry_relayer = "0xf5C6AeD6701E3e98086cC71e2A319177C5bBf727" # [Molecule] RELAYER_ROLE on MoleculeOclDidRegistry
 
 # ---------------------------------------------------------------------------
 # Attesters — MUST be different addresses
 # ---------------------------------------------------------------------------
-odf_molecule_attester = "0x0000000000000000000000000000000000000000" # FILL: KMS key molecule-attester-sandbox (EIP-712 co-attestations)
+odf_molecule_attester = "0x2369b9E0ED74033D82631C19d7b4fc50B515C51f" # [Molecule] KMS alias/molecule-attester-sandbox (eu-central-2) — signs EIP-712 co-attestations
 odf_kamu_attester = "0x3b124Cf4793b2e689587e66eFF055040f6F469B0" # [Kamu] same as staging and prod (verified on-chain on both verifiers)
