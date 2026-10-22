@@ -1,0 +1,26 @@
+{
+  "version": "1.0",
+  "chainId": "84532",
+  "createdAt": 1792686598000,
+  "meta": {
+    "name": "OCL sandbox go-live — ADMIN Safe (Base Sepolia)",
+    "description": "1) LabNFT.setBaseURI(sandbox metadata URI); 2) LabNFT.setMintFee(0)",
+    "txBuilderVersion": "1.16.5"
+  },
+  "transactions": [
+    {
+      "to": "0x0FCACD29bE871688EeF853e9fBc6DCEA78343a14",
+      "value": "0",
+      "data": "0x55f804b30000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000003168747470733a2f2f73616e64626f782e6170692e6d6f6c6563756c652e78797a2f6d657461646174612f6c61626e66742f000000000000000000000000000000",
+      "contractMethod": null,
+      "contractInputsValues": null
+    },
+    {
+      "to": "0x0FCACD29bE871688EeF853e9fBc6DCEA78343a14",
+      "value": "0",
+      "data": "0xeddd0d9c0000000000000000000000000000000000000000000000000000000000000000",
+      "contractMethod": null,
+      "contractInputsValues": null
+    }
+  ]
+}
