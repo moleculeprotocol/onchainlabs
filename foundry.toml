@@ -3,6 +3,7 @@ src = "src"
 out = "out"
 libs = ["dependencies"]
 solc_version="0.8.33"
+evm_version = "prague" # Pinned: live staging/prod bytecode and determinism-manifest.json were built with prague; forge nightlies default to osaka, which changes the CBOR metadata hash and therefore every CREATE2 address
 optimizer = true
 optimizer_runs = 200
 via_ir = true
@@ -12,7 +13,7 @@ ignored_warnings_from = ["dependencies/"] # Necessary for solc 0.8.33, as Forge 
 
 [etherscan]
 sepolia = { key = "${ETHERSCAN_API_KEY}" }
-base_sepolia = { key = "${BASESCAN_API_KEY}", url = "https://api-sepolia.basescan.org/api", chain = 84532 }
+base_sepolia = { key = "${BASESCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=84532", chain = 84532 }
 base = { key = "${ETHERSCAN_API_KEY}", url = "https://api.etherscan.io/v2/api?chainid=8453", chain = 8453 }
 
 [dependencies]

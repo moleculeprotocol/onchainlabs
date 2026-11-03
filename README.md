@@ -341,8 +341,34 @@ All contracts are deployed via CREATE2 for cross-chain address determinism. The 
 |-------|---------|--------|
 | Base mainnet (8453) | v0.1.0 | [`deployments/base-mainnet-v0.1.0.md`](deployments/base-mainnet-v0.1.0.md) |
 | Base Sepolia (84532) | v0.1.0 | [`deployments/base-sepolia-v0.1.0.md`](deployments/base-sepolia-v0.1.0.md) |
+| Base Sepolia (84532), **sandbox** | v0.1.0 | [`deployments/base-sepolia-sandbox-v0.1.0.md`](deployments/base-sepolia-sandbox-v0.1.0.md) |
 
 Contracts are CREATE2-deployed for cross-chain address determinism and verified on Basescan. See the record files for the full address set, governance multisigs, and role mappings.
+
+### Sandbox (Base Sepolia, separate set)
+
+A second, independent OCL contract set on Base Sepolia for the sandbox environment. It runs next to the shared staging set and does not touch it: every role parameter is baked into the CREATE2 initcode, so different roles produce different addresses for the role-dependent contracts.
+
+| Contract | Address |
+|---|---|
+| LabNFT (proxy) | `0x0FCACD29bE871688EeF853e9fBc6DCEA78343a14` |
+| OnChainLabFactory | `0x66CCDDbe7d5EF968d0EFD8F6f7B2A3Ee527825DB` |
+| OclDerivationConfig | `0xeC4358Ca5B4f1cC9e36407126408D391959916B0` |
+| MoleculeOclDidRegistry (proxy) | `0xFD478b192eA86d38899a0D45a85E0b141A12aE87` |
+| OdfCoAttestVerifier | `0x0400F5F61B49F8C3E5C9fF72CC83D73375300205` |
+
+The full set (including the factory's implementation, beacon and router), the role table, transactions and the mainnet bytecode parity are in the [sandbox record](deployments/base-sepolia-sandbox-v0.1.0.md). The four param-free contracts (ERC7484Registry, RootValidator, LabNFT impl, DID registry impl) are shared with staging and mainnet.
+
+It is configured by [`deployments.sandbox.toml`](deployments.sandbox.toml) and selected with two environment variables:
+
+```shell
+export DEPLOY_CONFIG_PATH=./deployments.sandbox.toml
+export DEPLOY_OUTPUT_PATH=./deployments/out/sandbox.generated.json   # required whenever DEPLOY_CONFIG_PATH is set
+```
+
+If `DEPLOY_CONFIG_PATH` is set, the script reverts unless `DEPLOY_OUTPUT_PATH` is set to a `.json` file other than the canonical `deployments/out/deployments.generated.json` (which holds the Base mainnet record). Run the stages one at a time (`deploy`, `wire_derivation_config`, a Safe batch for `wire_lab_nft` / `wire_did_registry` via `EXECUTION_MODE=calldata`, then `wire_factory`); `DEPLOY_STAGE=all` cannot finish because the admin roles are Safes.
+
+> ⚠️ **Never run the deployment script for the sandbox against the shared `[84532]` section of `deployments.toml`.** It would re-point the live staging DID registry.
 
 ### Deployed Contracts (in order)
 
@@ -580,6 +606,7 @@ Managed with [Soldeer](https://soldeer.xyz). Do not use git submodules.
 |---------|-------|
 | Solidity | `^0.8.33` |
 | Optimizer | Enabled, 200 runs |
+| EVM version | `prague` (pinned; the deployed bytecode and every CREATE2 address depend on it) |
 | IR pipeline | `via_ir = true` |
 | Formatter | `forge fmt` (4-space indent, 120-char lines) |
 | Linter | `forge lint` |

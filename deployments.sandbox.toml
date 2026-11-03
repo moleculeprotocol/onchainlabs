@@ -1,0 +1,65 @@
+# ==============================================================================
+# deployments.sandbox.toml — SANDBOX role-to-address mapping (Base Sepolia, 84532)
+#
+# Separate contract set from the shared staging deployment in deployments.toml [84532].
+# Because every value below is baked into CREATE2 initcode, any difference from the
+# staging inputs yields different addresses for the role-dependent contracts, so the
+# sandbox deploys alongside staging without touching it.
+#
+# NEVER run the deploy script against deployments.toml [84532] for the sandbox: it would
+# re-point staging's live DID registry. Select this file explicitly (see runbook
+# docs/IP-3332-sandbox-deployment-runbook.md, unit 1).
+#
+# Private keys live in .env (never committed). Only the deployer EOA has a key and holds the
+# two single-use wiring roles; admin roles are Safes and are wired through Safe batches.
+#
+# ==============================================================================
+
+[84532]
+
+endpoint_url = "${BASE_SEPOLIA_RPC}"
+
+
+[84532.address]
+
+# ---------------------------------------------------------------------------
+# External protocol singletons [External] — same as staging
+# ---------------------------------------------------------------------------
+entry_point = "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108" # [External] ERC-4337 EntryPoint v0.8 singleton
+erc6551_registry = "0x000000006551c19487814612e58FE06813775758" # [External] ERC-6551 Registry singleton
+
+# ---------------------------------------------------------------------------
+# Admin roles — ADMIN Safe (threshold 1, 6 owners), plays prod's G1 role
+# ---------------------------------------------------------------------------
+beacon_owner = "0x9d5a6ae551f1117946FF6e0e86ef9A1B20C90Cb0" # [Molecule] ADMIN Safe — owns OnChainLabBeacon
+molecule_ocl_did_registry_admin = "0x9d5a6ae551f1117946FF6e0e86ef9A1B20C90Cb0" # [Molecule] ADMIN Safe — DEFAULT_ADMIN + UPGRADER on MoleculeOclDidRegistry
+lab_nft_admin = "0x9d5a6ae551f1117946FF6e0e86ef9A1B20C90Cb0" # [Molecule] ADMIN Safe — DEFAULT_ADMIN + UPGRADER on LabNFT
+
+# ---------------------------------------------------------------------------
+# Ops roles — OPS Safe (threshold 1, 20 owners), plays prod's G2 role
+# ---------------------------------------------------------------------------
+molecule_registry_attestor = "0x84312EE7538CeF68112b2CE07Fb298e436729fa3" # [Molecule] OPS Safe — trusted ERC-7484 attestor
+odf_co_attest_verifier_admin = "0x84312EE7538CeF68112b2CE07Fb298e436729fa3" # [Molecule] OPS Safe — DEFAULT_ADMIN on OdfCoAttestVerifier
+
+# ---------------------------------------------------------------------------
+# Single-use deployment-wiring roles. Both are held by the deployer EOA (the address of
+# TESTNET_PRIVATE_KEY); .env DERIVATION_CONFIG_OWNER_PRIVATE_KEY and
+# FACTORY_CONFIGURATOR_PRIVATE_KEY must be set to that same key (the script checks each
+# signer against the address below). Staging's own configurator/owner keys are not available.
+# ---------------------------------------------------------------------------
+factory_configurator = "0x25549a401f9C04c51d13202f6C87A2c244325A5C" # [Molecule] [Ephemeral] Calls setDerivationConfig() once
+derivation_config_owner = "0x25549a401f9C04c51d13202f6C87A2c244325A5C" # [Molecule] [Ephemeral] Calls setFactory() once
+
+# ---------------------------------------------------------------------------
+# Relayer — the Alchemy Modular Account V2 smart account, baked in directly (no temp EOA,
+# no setRelayer rotation). Counterfactual: deployed by its first sponsored UserOp.
+# Owner = KMS alias/alchemy-relayer-owner-sandbox (0x2b14FD02F16B3DA2acfa50C83c98E7A157b90EFe).
+# Derived with desci-infra scripts/derive-alchemy-smart-account-address.ts (CHAIN=sepolia-base).
+# ---------------------------------------------------------------------------
+molecule_ocl_did_registry_relayer = "0xf5C6AeD6701E3e98086cC71e2A319177C5bBf727" # [Molecule] RELAYER_ROLE on MoleculeOclDidRegistry
+
+# ---------------------------------------------------------------------------
+# Attesters — MUST be different addresses
+# ---------------------------------------------------------------------------
+odf_molecule_attester = "0x2369b9E0ED74033D82631C19d7b4fc50B515C51f" # [Molecule] KMS alias/molecule-attester-sandbox (eu-central-2) — signs EIP-712 co-attestations
+odf_kamu_attester = "0x3b124Cf4793b2e689587e66eFF055040f6F469B0" # [Kamu] same as staging and prod (verified on-chain on both verifiers)
