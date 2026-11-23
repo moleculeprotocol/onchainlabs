@@ -1,0 +1,6 @@
+{
+  "Baseline_Safe_AccountCreationAndSetup": "241443",
+  "Baseline_Safe_OwnerExecTransaction": "66091",
+  "Baseline_Tokenbound_AccountCreationAndInit": "105697",
+  "Baseline_Tokenbound_DirectExecute": "63494"
+}
