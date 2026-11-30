@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // NOTE: Deploys the two OnChainLabs governance multisigs (G1 "Upgrade Authority", G2 "Ops Admin") as
 // Gnosis Safe v1.4.1 proxies via the canonical SafeProxyFactory, at an IDENTICAL address on every EVM
 // chain. The address is a pure function of (factory, SafeL2 singleton, proxy creation code,

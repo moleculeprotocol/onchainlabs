@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // NOTE: CREATE2 deterministic deployment script for the full OnChainLab stack.
 // All contracts are deployed via Nick's deterministic CREATE2 deployer (0x4e59...),
 // producing identical addresses on every EVM chain given identical DeployParams.

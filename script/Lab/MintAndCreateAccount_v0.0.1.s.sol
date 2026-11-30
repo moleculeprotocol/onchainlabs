@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /*
 End-to-end smoke test for a deployed OCL stack.
 

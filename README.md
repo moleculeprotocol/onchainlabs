@@ -618,4 +618,8 @@ Managed with [Soldeer](https://soldeer.xyz). Do not use git submodules.
 
 ## License
 
-MIT
+Released under the [MIT License](LICENSE).
+
+Six interface files under `src/interfaces/` (`IAggregator`, `IERC4337Account`, `IERC4337AccountExecutable`, `IEntryPoint`, `INonceManager` and `IStakeManager`) derive from the [ERC-4337 reference implementation](https://github.com/eth-infinitism/account-abstraction) and keep the GPL-3.0 identifier they carried when they were copied. The reference implementation publishes its interfaces under MIT as of v0.9.0. The headers are left as they were so that `src/` stays identical to the audited source.
+
+The audit reports in [`audits/`](audits/) belong to their authors and are not covered by this licence.
