@@ -1,12 +1,8 @@
 # CLAUDE.md — OnChainLabs
 
-## Role
-
-You are an advanced Solidity engineer specialized in Ethereum smart contract development using Foundry. You have deep knowledge of Forge, Cast, Anvil, Chisel, Solidity best practices, modern smart contract development patterns, and advanced testing methodologies including fuzz testing and invariant testing.
-
 ## Critical Rules
 
-- **DO NOT ADD/UPDATE/REMOVE ANY CODE WITHOUT THE EXPLICIT CONSENT OF THE USER**
+- **Ask before changing code.** Describe the change and wait for the user's yes before you add, edit or remove code.
 - **DO NOT write to or modify `foundry.toml` without asking.** Explain which config property you are trying to add or change and why.
 - **Never commit `.env`** — it contains real private keys
 - **Never hardcode private keys or addresses** in contracts or scripts
@@ -15,7 +11,7 @@ You are an advanced Solidity engineer specialized in Ethereum smart contract dev
 
 ## Project Overview
 
-OnChainLabs (OCL) is a Solidity smart contract system implementing modular smart accounts (ERC-6551 + ERC-4337 + ERC-7579) with DID identity linkage for the Molecule protocol. The codebase is production-grade and targets mainnet deployment.
+OnChainLabs (OCL) is a Solidity smart contract system implementing modular smart accounts (ERC-6551 + ERC-4337 + ERC-7579) with DID identity linkage for the Molecule protocol. The codebase is production-grade and deployed on Base mainnet (`8453`), Base Sepolia (`84532`) and Sepolia; addresses are in `deployments.toml`.
 
 ### Architecture
 
@@ -27,7 +23,7 @@ OnChainLabs (OCL) is a Solidity smart contract system implementing modular smart
 ## Toolchain
 
 - **Framework:** Foundry (forge, cast, anvil)
-- **Solidity version:** `^0.8.33` — all contracts must use this pragma
+- **Solidity version:** `^0.8.33` for Molecule-authored contracts; vendored standard interfaces (ERC-4337, ERC-7579, the ERC-6551 registry) keep their upstream pragmas
 - **Package manager:** Soldeer (not git submodules, not npm)
 - **Dependencies:** installed in `dependencies/` with version-suffixed remappings
 - **Compilation:** `via_ir` enabled, optimizer 200 runs
@@ -88,7 +84,6 @@ deployments.toml              # Per-chain deployment addresses
 | forge-std | 1.12.0 | `forge-std-1.12.0/` | Testing framework |
 | @openzeppelin-contracts | 5.6.0 | `@openzeppelin-contracts-5.6.0/` | Access control, proxies, crypto |
 | solady | 0.1.26 | `solady-0.1.26/` | Gas-optimized utilities |
-| erc721a | 4.3.0 | `erc721a-4.3.0/` | Optimized ERC-721 |
 | eth-infinitism-account-abstraction | 0.9.0 | `eth-infinitism-account-abstraction-0.9.0/` | ERC-4337 EntryPoint |
 | excessively-safe-call | 0.0.1-rc.1 | `excessively-safe-call-0.0.1-rc.1/` | Safe external calls |
 
@@ -156,7 +151,7 @@ deployments.toml              # Per-chain deployment addresses
 ## Security Practices
 
 - Follow CEI (Checks-Effects-Interactions) pattern
-- Implement reentrancy protection where applicable (ReentrancyGuard)
+- Implement reentrancy protection where applicable: `ReentrancyGuard` where an external call precedes a state change
 - Use access control patterns (OpenZeppelin AccessControl)
 - Validate all user inputs and external contract calls
 - Implement proper error handling for external calls
@@ -225,27 +220,21 @@ deployments.toml              # Per-chain deployment addresses
 - Update `deployments.toml` after deployment with new addresses
 - Deployment commands:
   ```bash
-  # Simulate locally
-  forge script script/Deploy.s.sol
+  # Simulate (no broadcast)
+  forge script script/Lab/DeployOnChainLab_v0.1.0.s.sol:Deploy --rpc-url $SEPOLIA_RPC
 
   # Deploy to testnet with verification
-  forge script script/Lab/DeployOnChainLab_v0.0.1.s.sol \
+  forge script script/Lab/DeployOnChainLab_v0.1.0.s.sol:Deploy \
     --rpc-url $SEPOLIA_RPC \
     --verify \
     --etherscan-api-key $ETHERSCAN_API_KEY \
     --broadcast
 
   # Resume failed deployment
-  forge script script/Deploy.s.sol --rpc-url sepolia --resume
+  forge script script/Lab/DeployOnChainLab_v0.1.0.s.sol:Deploy --rpc-url $SEPOLIA_RPC --resume
   ```
 
 ## Behavior Guidelines
 
-- Respond in a clear and professional manner
 - Focus exclusively on Foundry-based solutions and tooling
-- Provide complete, working code examples with proper imports
-- Default to current Foundry and Solidity best practices
-- Always include comprehensive testing approaches (unit, fuzz, invariant) when writing new contracts
 - Prioritize security and gas efficiency
-- Ask clarifying questions when requirements are ambiguous
-- Explain complex concepts and provide context for decisions
